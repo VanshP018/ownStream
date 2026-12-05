@@ -6,7 +6,8 @@
     "dev": "pnpm -r --parallel dev",
     "dev:server": "pnpm --filter @ownstream/server dev",
     "dev:web": "pnpm --filter @ownstream/web dev",
-    "db:push": "pnpm --filter @ownstream/server db:push",
+    "db:migrate": "pnpm --filter @ownstream/server db:migrate",
+    "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "e2e": "pnpm --filter @ownstream/server e2e"
