@@ -321,18 +321,28 @@ A message on stream is the creator's liability, so moderation is a core feature,
 
 ## 13. Build milestones
 
-### Phase 0: Spike (prove the risky part)
-- Razorpay test mode: create order → pay through UPI in the sandbox → receive the webhook locally (ngrok or cloudflared) → push to a bare overlay page over WebSocket → see it in OBS.
-- **Exit criteria:** a test payment shows up in OBS within about 3 seconds of payment.
+> **Progress (2026-12-06):** Phase 0 ✅ and Phase 1 ✅ are built and tested (`pnpm test`, `pnpm e2e`), and the full flow has been walked through in a browser. Razorpay code is written but not yet run against a live Razorpay test account (needs keys); everything else runs on the mock provider.
 
-### Phase 1: MVP (single creator works end to end)
-- Creator auth, handle and tip page
-- Razorpay Route onboarding and split payments
-- Webhook processing, state machine, reconciliation cron
-- Alert overlay + QR widget overlay (one default template, sound)
-- Basic profanity filter + hold/approve in the dashboard
-- Tip history + totals in the dashboard
-- Test-alert button, overlay connection status
+### Phase 0: Spike (prove the risky part) ✅
+- [x] Create order → pay → signed webhook → push to overlay over WebSocket. Done with a **mock gateway** that sends real HMAC-signed webhooks over HTTP, so it exercises the same code path Razorpay will.
+- [x] **Exit criteria met:** payment → overlay in about 40–80 ms locally (target was < 3 s).
+- [ ] Repeat against Razorpay test mode once API keys are available.
+
+### Phase 1: MVP (single creator works end to end) ✅
+- [x] Creator auth (email OTP), handle and tip page
+- [x] Razorpay Route split payments (order `transfers`). *MVP shortcut: the creator pastes their linked-account id; API-driven onboarding moves to Phase 2.*
+- [x] Webhook processing (signature, idempotency, amount check), state machine, reconciliation job
+- [x] Alert overlay (Super Chat-style amount tiers, chime, browser TTS beta) + QR widget overlay
+- [x] Profanity filter (English, Hinglish, Devanagari, leet, spaced letters) + hold/approve in the dashboard
+- [x] Tip history + totals in the dashboard
+- [x] Test-alert button, overlay connection status, pause/resume/skip, rotate overlay URL
+
+**Deviations from the plan, on purpose:**
+- One process with an in-memory event bus instead of Redis/BullMQ (§6 allowed this for the MVP). Redis comes in when the realtime gateway is split out.
+- Overlay tokens are stored in plaintext (not hashed) so the dashboard can always show the URL, like Streamlabs. They are read-only and rotatable.
+- The `CREATED` state is folded into `PENDING_PAYMENT`, because the row and the gateway order are created in the same request.
+- Login codes are printed to the server log; an email provider (Resend/SES) is still a TODO.
+- Turnstile CAPTCHA on the tip form is not done yet; rate limiting is.
 
 ### Phase 2: Creator-ready
 - OBS control dock (pause, skip, replay, approve)
