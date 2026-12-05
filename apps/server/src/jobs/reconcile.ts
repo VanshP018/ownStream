@@ -48,18 +48,3 @@ export async function reconcileOnce(deps: {
   }
   return stats;
 }
-
-export function startReconcileLoop(deps: Parameters<typeof reconcileOnce>[0], intervalMs = 60_000) {
-  let running = false;
-  const timer = setInterval(async () => {
-    if (running) return;
-    running = true;
-    try {
-      const s = await reconcileOnce(deps);
-      if (s.checked) deps.log.info(s, "reconcile run");
-    } finally {
-      running = false;
-    }
-  }, intervalMs);
-  return () => clearInterval(timer);
-}

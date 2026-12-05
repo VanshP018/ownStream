@@ -25,8 +25,9 @@ export class TipError extends Error {
   constructor(
     public statusCode: number,
     message: string,
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, { cause });
   }
 }
 
@@ -68,16 +69,21 @@ export class TipService {
     const { feeMinor, creatorMinor } = splitAmount(input.amountMinor, this.platformFeeBps);
     const supporterName = input.name || "Anonymous";
 
-    const order = await this.provider.createOrder({
-      tipId,
-      amountMinor: input.amountMinor,
-      currency: "INR",
-      creatorShareMinor: creatorMinor,
-      payoutAccountId: payout.providerAccountId,
-      description: `Tip for ${creator.displayName || creator.handle}`,
-      supporterName,
-      supporterEmail: input.email || null,
-    });
+    const order = await this.provider
+      .createOrder({
+        tipId,
+        amountMinor: input.amountMinor,
+        currency: "INR",
+        creatorShareMinor: creatorMinor,
+        payoutAccountId: payout.providerAccountId,
+        description: `Tip for ${creator.displayName || creator.handle}`,
+        supporterName,
+        supporterEmail: input.email || null,
+      })
+      .catch((err: unknown) => {
+        // Gateway down / timed out: a clear, retryable error instead of a hung or 500 request.
+        throw new TipError(502, "Payment provider is unavailable right now. Please try again in a minute.", err);
+      });
 
     await this.db.insert(tips).values({
       id: tipId,
