@@ -1,0 +1,14 @@
+{
+  "name": "ownstream",
+  "private": true,
+  "packageManager": "pnpm@10.34.6",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:server": "pnpm --filter @ownstream/server dev",
+    "dev:web": "pnpm --filter @ownstream/web dev",
+    "db:push": "pnpm --filter @ownstream/server db:push",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "e2e": "pnpm --filter @ownstream/server e2e"
+  }
+}
