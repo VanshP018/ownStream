@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "../db/client";
@@ -18,6 +18,14 @@ export const SESSION_COOKIE = "os_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const CODE_TTL_MS = 10 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;
+/** Codes per email per hour: stops mailbox flooding and multiplying guess attempts. */
+const MAX_CODES_PER_HOUR = 5;
+
+export class TooManyCodesError extends Error {
+  constructor() {
+    super("Too many login codes requested. Try again in an hour.");
+  }
+}
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -28,11 +36,21 @@ export function newOverlayToken(): string {
 export class AuthService {
   constructor(
     private db: Db,
-    private opts: { isProd: boolean; sendCode: (email: string, code: string) => Promise<void> },
+    private opts: {
+      isProd: boolean;
+      /** Return the code in the API response (dev only, when emails aren't actually sent). */
+      exposeCode: boolean;
+      sendCode: (email: string, code: string) => Promise<void>;
+    },
   ) {}
 
-  /** Returns the code itself only outside production (shown on the dev login screen). */
   async requestCode(email: string): Promise<{ devCode?: string }> {
+    const [recent] = await this.db
+      .select({ n: count() })
+      .from(loginCodes)
+      .where(and(eq(loginCodes.email, email), gt(loginCodes.createdAt, new Date(Date.now() - 60 * 60_000))));
+    if ((recent?.n ?? 0) >= MAX_CODES_PER_HOUR) throw new TooManyCodesError();
+
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     await this.db.insert(loginCodes).values({
       email,
@@ -40,7 +58,18 @@ export class AuthService {
       expiresAt: new Date(Date.now() + CODE_TTL_MS),
     });
     await this.opts.sendCode(email, code);
-    return this.opts.isProd ? {} : { devCode: code };
+    return this.opts.exposeCode && !this.opts.isProd ? { devCode: code } : {};
+  }
+
+  /** Housekeeping: drop expired sessions and login codes older than a day. */
+  async purgeExpired(): Promise<{ sessions: number; codes: number }> {
+    const now = new Date();
+    const s = await this.db.delete(sessions).where(lt(sessions.expiresAt, now)).returning({ t: sessions.tokenHash });
+    const c = await this.db
+      .delete(loginCodes)
+      .where(or(lt(loginCodes.expiresAt, new Date(now.getTime() - 24 * 60 * 60_000)), lt(loginCodes.createdAt, new Date(now.getTime() - 24 * 60 * 60_000))))
+      .returning({ id: loginCodes.id });
+    return { sessions: s.length, codes: c.length };
   }
 
   /** Verifies the code, creates the creator on first login, returns a raw session token. */
