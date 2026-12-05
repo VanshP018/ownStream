@@ -11,7 +11,7 @@ import {
   verifyCodeSchema,
 } from "@ownstream/shared";
 import type { AppContext } from "../app";
-import { newOverlayToken, SESSION_COOKIE } from "../auth/auth";
+import { newOverlayToken, SESSION_COOKIE, TooManyCodesError } from "../auth/auth";
 import {
   alertSettings,
   creators,
@@ -28,7 +28,14 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/auth/request-code", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req, reply) => {
     const body = requestCodeSchema.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "Enter a valid email" });
-    return ctx.auth.requestCode(body.data.email);
+    try {
+      return await ctx.auth.requestCode(body.data.email);
+    } catch (err) {
+      if (err instanceof TooManyCodesError) return reply.code(429).send({ error: err.message });
+      req.log.error({ err }, "login code delivery failed");
+      ctx.reportError(err, { route: "request-code" });
+      return reply.code(502).send({ error: "Couldn't send the email right now. Please try again." });
+    }
   });
 
   app.post("/api/auth/verify", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
@@ -172,8 +179,11 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get("/api/me/stats", async (req) => {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    // "Today" means today in the creator's timezone (IST by default), not the server's UTC day.
+    const [{ start }] = (await db.execute(
+      sql`select (date_trunc('day', now() at time zone ${ctx.config.timezone}) at time zone ${ctx.config.timezone}) as start`,
+    )) as unknown as [{ start: string | Date }];
+    const startOfDay = new Date(start);
     const agg = (since?: Date) =>
       db
         .select({

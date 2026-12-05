@@ -74,6 +74,7 @@ export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
       const message = err instanceof Error ? err.message : String(err);
       const permanent = err instanceof TipError;
       req.log.error({ err, eventId: evt.eventId, permanent }, "webhook processing failed");
+      ctx.reportError(err, { webhookEvent: evt.eventId, kind: evt.kind, permanent });
       await ctx.db
         .update(webhookLog)
         .set({ error: message, processedAt: permanent ? new Date() : null })

@@ -28,6 +28,8 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
       messageMaxLen: row.page.messageMaxLen,
       allowAnonymous: row.page.allowAnonymous,
       acceptingTips: row.payout?.status === "active" && row.payout.provider === ctx.provider.name,
+      // Served at runtime so the web image doesn't need a per-environment build.
+      turnstileSiteKey: ctx.config.turnstile?.siteKey ?? null,
     };
   });
 
@@ -40,6 +42,9 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!handle.success) return reply.code(404).send({ error: "Creator not found" });
       const body = createTipSchema.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Invalid input" });
+      if (!(await ctx.verifyHuman(body.data.turnstileToken, req.ip))) {
+        return reply.code(403).send({ error: "Couldn't verify you're human. Please refresh and try again." });
+      }
       return ctx.tips.createTip(handle.data, body.data);
     },
   );
