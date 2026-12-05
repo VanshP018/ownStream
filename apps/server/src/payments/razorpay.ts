@@ -29,7 +29,9 @@ interface RazorpayPaymentEntity {
 export class RazorpayProvider implements PaymentProvider {
   readonly name = "razorpay";
 
-  constructor(private opts: { keyId: string; keySecret: string; webhookSecret: string; brandName: string }) {}
+  constructor(
+    private opts: { keyId: string; keySecret: string; webhookSecret: string; brandName: string; timeoutMs: number },
+  ) {}
 
   private async api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${API}${path}`, {
@@ -39,6 +41,7 @@ export class RazorpayProvider implements PaymentProvider {
         "content-type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(this.opts.timeoutMs),
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`Razorpay ${method} ${path} failed (${res.status}): ${text.slice(0, 300)}`);
