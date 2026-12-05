@@ -278,6 +278,32 @@ await step("only one alert on screen at a time; next plays after ack", async () 
   slow.ws.close();
 });
 
+await step("socket closed during auth doesn't leak; dropped overlay's alert is re-delivered at once", async () => {
+  // OBS reload / React dev double-mount: connect and close while the server is checking the token.
+  for (let i = 0; i < 3; i++) {
+    const ghost = new WebSocket(`ws://localhost:${PORT}/ws?token=${overlayToken}`);
+    ghost.on("open", () => ghost.close());
+  }
+  await sleep(400);
+  assert.equal((await api("GET", "/api/me/overlay/status")).overlaysConnected, 0);
+
+  const a = connectOverlay(overlayToken, { autoAck: false });
+  await a.opened;
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, message: "survives a crash" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  await a.waitForAlert(1);
+  const b = connectOverlay(overlayToken);
+  await b.opened;
+  await sleep(200);
+  assert.equal(b.alerts.length, 0, "second overlay must not get a duplicate while the first shows it");
+  a.ws.close(); // overlay A crashes mid-alert without acking
+  await b.waitForAlert(1, 1500); // not after the 28s ack timeout
+  assert.equal(b.alerts[0]!.message, "survives a crash");
+  await sleep(150);
+  assert.equal(await tipStatus(t.tipId), "shown");
+  b.ws.close();
+});
+
 await step("test alert button + rotating a leaked overlay URL", async () => {
   const o = connectOverlay(overlayToken);
   await o.opened;
@@ -293,10 +319,10 @@ await step("test alert button + rotating a leaked overlay URL", async () => {
 
 await step("dashboard stats add up (gross & 3% platform fee)", async () => {
   const s = await api("GET", "/api/me/stats");
-  // shown: 100 + 100(approved) + 200(reconciled) + 100 + 100 + 100 + 100 = ₹800
-  assert.equal(s.allTime.count, 7);
-  assert.equal(s.allTime.grossMinor, 80000);
-  assert.equal(s.allTime.feeMinor, 2400);
+  // shown: 100 + 100(approved) + 200(reconciled) + 100 + 100 + 100 + 100 + 100(crash) = ₹900
+  assert.equal(s.allTime.count, 8);
+  assert.equal(s.allTime.grossMinor, 90000);
+  assert.equal(s.allTime.feeMinor, 2700);
 });
 
 await app.close();

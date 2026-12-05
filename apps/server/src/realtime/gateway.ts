@@ -8,7 +8,15 @@ import type { Bus } from "./bus";
 
 interface CreatorRoom {
   sockets: Map<WebSocket, { token: string }>;
-  current: { tipId: string; isTest: boolean; timer: NodeJS.Timeout; attempts: number } | null;
+  current: {
+    tipId: string;
+    isTest: boolean;
+    timer: NodeJS.Timeout;
+    attempts: number;
+    alert: AlertPayload;
+    /** Overlays that received this alert. If all of them drop, it's re-delivered immediately. */
+    sentTo: Set<WebSocket>;
+  } | null;
   paused: boolean;
   pumping: boolean;
   /** A queue change arrived while pumping; pump again afterwards so it isn't lost. */
@@ -53,6 +61,38 @@ export class RealtimeGateway {
 
   async handleConnection(socket: WebSocket, token: string | undefined): Promise<void> {
     const send = (msg: ServerToOverlay) => socket.send(JSON.stringify(msg));
+
+    // Attach handlers synchronously, BEFORE any await. A socket can close (OBS reload, React
+    // dev double-mount) while the token lookup is in flight; a listener added afterwards would
+    // never fire and the dead socket would sit in the room forever.
+    let creatorId: string | null = null;
+    let closed = false;
+    const pendingAcks: OverlayToServer[] = [];
+    let alive = true;
+    const ping = setInterval(() => {
+      // Keepalive: OBS can leave half-open sockets around after sleep/network changes.
+      if (!alive) return socket.terminate();
+      alive = false;
+      socket.ping();
+    }, 30_000);
+    socket.on("pong", () => (alive = true));
+    socket.on("message", (data) => {
+      let msg: OverlayToServer;
+      try {
+        msg = JSON.parse(String(data));
+      } catch {
+        return;
+      }
+      if (msg.type !== "alert.ack") return;
+      if (creatorId) void this.onAck(creatorId, msg.tipId, msg.state);
+      else pendingAcks.push(msg);
+    });
+    socket.on("close", () => {
+      closed = true;
+      clearInterval(ping);
+      if (creatorId) this.onSocketClosed(creatorId, socket);
+    });
+
     if (!token) {
       send({ type: "error", message: "Missing overlay token" });
       return socket.close(4001, "missing token");
@@ -62,47 +102,38 @@ export class RealtimeGateway {
       .from(overlayTokens)
       .innerJoin(creators, eq(creators.id, overlayTokens.creatorId))
       .where(and(eq(overlayTokens.token, token), isNull(overlayTokens.revokedAt)));
+    if (closed) return;
     if (!row) {
       send({ type: "error", message: "Invalid or revoked overlay URL. Copy the new one from your dashboard." });
       return socket.close(4003, "invalid token");
     }
 
-    const { creatorId } = row;
+    creatorId = row.creatorId;
     const room = this.room(creatorId);
     room.sockets.set(socket, { token });
     send({ type: "hello", creator: { handle: row.handle ?? "", displayName: row.displayName } });
     this.log.info({ creatorId, overlays: room.sockets.size }, "overlay connected");
 
-    // Keepalive: OBS can leave half-open sockets around after sleep/network changes.
-    let alive = true;
-    socket.on("pong", () => (alive = true));
-    const ping = setInterval(() => {
-      if (!alive) return socket.terminate();
-      alive = false;
-      socket.ping();
-    }, 30_000);
+    // Acks the overlay sent while we were authenticating (e.g. for an alert it finished
+    // playing just before a reconnect).
+    for (const m of pendingAcks) if (m.type === "alert.ack") await this.onAck(creatorId, m.tipId, m.state);
 
-    socket.on("message", (data) => {
-      let msg: OverlayToServer;
-      try {
-        msg = JSON.parse(String(data));
-      } catch {
-        return;
-      }
-      if (msg.type === "alert.ack") void this.onAck(creatorId, msg.tipId, msg.state);
-    });
+    void this.pump(creatorId);
+  }
 
-    socket.on("close", () => {
-      clearInterval(ping);
-      room.sockets.delete(socket);
-      this.log.info({ creatorId, overlays: room.sockets.size }, "overlay disconnected");
-      if (room.sockets.size === 0 && room.current) {
-        // Nobody is showing it; it stays queued (or is dropped if it was a test) and replays on reconnect.
-        clearTimeout(room.current.timer);
-        room.current = null;
-      }
-    });
-
+  private onSocketClosed(creatorId: string, socket: WebSocket) {
+    const room = this.room(creatorId);
+    room.sockets.delete(socket);
+    this.log.info({ creatorId, overlays: room.sockets.size }, "overlay disconnected");
+    const cur = room.current;
+    if (!cur) return;
+    cur.sentTo.delete(socket);
+    if (cur.sentTo.size > 0) return; // another overlay is still showing it
+    // Every overlay that was showing this alert is gone: it stays QUEUED in the DB. Re-deliver
+    // now to any remaining overlay (or on reconnect) instead of waiting for the ack timeout.
+    clearTimeout(cur.timer);
+    room.current = null;
+    if (cur.isTest) room.testQueue.unshift(cur.alert);
     void this.pump(creatorId);
   }
 
@@ -177,9 +208,21 @@ export class RealtimeGateway {
       void this.pump(creatorId);
     }, alert.durationMs + ACK_GRACE_MS);
 
-    room.current = { tipId: alert.tipId, isTest: alert.isTest, timer, attempts };
     const msg = JSON.stringify({ type: "alert.show", alert } satisfies ServerToOverlay);
-    for (const s of room.sockets.keys()) s.send(msg);
+    const sentTo = new Set<WebSocket>();
+    for (const s of room.sockets.keys()) {
+      if (s.readyState !== s.OPEN) continue;
+      s.send(msg);
+      sentTo.add(s);
+    }
+    room.current = { tipId: alert.tipId, isTest: alert.isTest, timer, attempts, alert, sentTo };
+    if (sentTo.size === 0) {
+      // No live overlay after all; undo and wait for a reconnect.
+      clearTimeout(timer);
+      room.current = null;
+      room.attempts.set(alert.tipId, attempts - 1);
+      if (alert.isTest) room.testQueue.unshift(alert);
+    }
   }
 
   // ───────────────────────── creator controls ─────────────────────────
