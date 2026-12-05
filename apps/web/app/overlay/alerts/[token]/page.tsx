@@ -56,6 +56,7 @@ export default function AlertsOverlay({ params }: { params: Promise<{ token: str
   const [alert, setAlert] = useState<AlertPayload | null>(null);
   const [phase, setPhase] = useState<"in" | "out">("in");
   const finishRef = useRef<((state: "shown" | "skipped") => void) | null>(null);
+  const showingRef = useRef<string | null>(null);
 
   const { state, send } = useOverlaySocket(token, (msg) => {
     if (msg.type === "alert.show") void show(msg.alert);
@@ -64,8 +65,10 @@ export default function AlertsOverlay({ params }: { params: Promise<{ token: str
 
   const show = useCallback(
     async (a: AlertPayload) => {
-      // If a previous alert is somehow still up, close it out first.
+      if (showingRef.current === a.tipId) return; // duplicate delivery of what's already on screen
+      // If a different alert is somehow still up, close it out first.
       finishRef.current?.("skipped");
+      showingRef.current = a.tipId;
       let done = false;
       let timer: ReturnType<typeof setTimeout>;
       const finish = (s: "shown" | "skipped") => {
@@ -75,6 +78,7 @@ export default function AlertsOverlay({ params }: { params: Promise<{ token: str
         if (s === "skipped") window.speechSynthesis?.cancel();
         setPhase("out");
         setTimeout(() => {
+          if (showingRef.current === a.tipId) showingRef.current = null;
           setAlert((cur) => (cur?.tipId === a.tipId ? null : cur));
           send({ type: "alert.ack", tipId: a.tipId, state: s });
         }, 400);
