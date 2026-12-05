@@ -4,12 +4,13 @@
  *
  * Phase 0 exit criterion: a payment shows up on the overlay within ~3s.
  */
-import { execSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import type { ServerToOverlay } from "@ownstream/shared";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
+import { createDb, runMigrations } from "../src/db/client";
 import { reconcileOnce } from "../src/jobs/reconcile";
 import { hmacSha256Hex } from "../src/payments/signature";
 
@@ -25,14 +26,26 @@ process.env.PAYMENT_PROVIDER = "mock";
 process.env.API_URL = API;
 process.env.PORT = String(PORT);
 
-execSync("npx drizzle-kit push --force", { env: process.env, stdio: "ignore" });
-execSync(
-  `psql "${TEST_DB}" -qc "TRUNCATE creators, tips, webhook_log, login_codes, sessions CASCADE"`,
-  { stdio: "inherit" },
-);
+process.env.NODE_ENV = "test";
+process.env.EMAIL_PROVIDER = "log";
+process.env.WEB_URL = "http://localhost:3000";
+
+// Fresh schema built from the real migration files (exactly what production runs).
+{
+  const { db, sql } = createDb(TEST_DB, { max: 2 });
+  await sql.unsafe("drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;");
+  await runMigrations(sql, db, fileURLToPath(new URL("../drizzle", import.meta.url)));
+  await sql.end();
+}
 
 const config = loadConfig();
-const { app, ctx } = await buildApp(config, { logger: false, reconcile: false });
+// Fake Turnstile: the token "bot" fails, anything else (or nothing) passes. The real verifier
+// is unit-tested in src/auth/turnstile.test.ts.
+const { app, ctx } = await buildApp(config, {
+  logger: false,
+  jobs: false,
+  verifyHuman: async (token) => token !== "bot",
+});
 await app.listen({ port: PORT, host: "127.0.0.1" });
 
 let passed = 0;
@@ -50,10 +63,16 @@ async function step(name: string, fn: () => Promise<void>) {
 }
 
 let cookie = "";
-async function api<T = any>(method: string, path: string, body?: unknown, expectStatus = 200): Promise<T> {
+async function api<T = any>(
+  method: string,
+  path: string,
+  body?: unknown,
+  expectStatus = 200,
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), cookie },
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), cookie, ...extraHeaders },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const setCookie = res.headers.get("set-cookie");
@@ -315,6 +334,30 @@ await step("test alert button + rotating a leaked overlay URL", async () => {
   assert.equal(o.closeCode, 4003);
   const me = await api("GET", "/api/me");
   assert.notEqual(me.urls.alertsOverlay.split("/").pop(), overlayToken);
+});
+
+await step("production hardening: CSRF origin check, bot check, per-email code limit, readiness", async () => {
+  // Cross-site POST with the victim's cookie is refused; our own origin is fine.
+  await api("POST", "/api/me/overlay/rotate", undefined, 403, { origin: "https://evil.example" });
+  await api("PUT", "/api/me/moderation", { mode: "auto", profanityFilter: true, stripLinks: true, blockedWords: [] }, 200, {
+    origin: "http://localhost:3000",
+  });
+  // Turnstile failure blocks tip creation before any gateway order is made.
+  await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, turnstileToken: "bot" }, 403);
+  // Max 5 codes per email per hour.
+  // (Each request from a different client IP, so it's the per-email rule firing, not the per-IP one.)
+  const fromIp = (i: number) => ({ "x-forwarded-for": `10.0.0.${i}` });
+  for (let i = 0; i < 5; i++) await api("POST", "/api/auth/request-code", { email: "flood@example.com" }, 200, fromIp(i));
+  const blocked = await api("POST", "/api/auth/request-code", { email: "flood@example.com" }, 429, fromIp(9));
+  assert.match(blocked.error, /Too many/);
+  // Health/readiness + security headers.
+  const ready = await fetch(`${API}/ready`);
+  assert.equal(ready.status, 200);
+  assert.equal(ready.headers.get("x-content-type-options"), "nosniff");
+  assert.ok(ready.headers.get("x-request-id"));
+  const page = await fetch(`${API}/api/c/testcreator`);
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.equal((await page.json()).turnstileSiteKey, null);
 });
 
 await step("dashboard stats add up (gross & 3% platform fee)", async () => {

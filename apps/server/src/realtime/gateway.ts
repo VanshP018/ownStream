@@ -263,6 +263,15 @@ export class RealtimeGateway {
     }
   }
 
+  /** Graceful shutdown: close every overlay with 1012 ("service restart") so it reconnects quickly. */
+  shutdown() {
+    for (const room of this.rooms.values()) {
+      if (room.current) clearTimeout(room.current.timer);
+      room.current = null;
+      for (const s of room.sockets.keys()) s.close(1012, "server restarting");
+    }
+  }
+
   status(creatorId: string) {
     const room = this.rooms.get(creatorId);
     return {
