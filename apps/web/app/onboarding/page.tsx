@@ -41,6 +41,7 @@ export default function Onboarding() {
               value={handle}
               onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
               maxLength={24}
+              aria-label="Handle"
               className="w-full bg-transparent py-2.5 pr-3.5 outline-none"
               placeholder="vanshplays"
             />
