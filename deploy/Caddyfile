@@ -1,0 +1,28 @@
+# One public origin: the API and WebSocket live under the same domain as the web app.
+# Caddy obtains and renews TLS certificates automatically (Let's Encrypt).
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# API, webhooks, overlay WebSocket and health checks → Fastify
+	@api path /api/* /ws /health /ready
+	handle @api {
+		# Caddy overwrites X-Forwarded-For with the real client IP (incoming values are ignored),
+		# which is what the API's TRUST_PROXY=1 relies on for rate limiting.
+		reverse_proxy server:4000
+	}
+
+	# Everything else → Next.js
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
