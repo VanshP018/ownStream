@@ -1,0 +1,304 @@
+/**
+ * End-to-end check of the core loop against a real server + Postgres (ownstream_test DB).
+ * Run: pnpm e2e   (needs `docker compose up -d`)
+ *
+ * Phase 0 exit criterion: a payment shows up on the overlay within ~3s.
+ */
+import { execSync } from "node:child_process";
+import assert from "node:assert/strict";
+import WebSocket from "ws";
+import type { ServerToOverlay } from "@ownstream/shared";
+import { buildApp } from "../src/app";
+import { loadConfig } from "../src/config";
+import { reconcileOnce } from "../src/jobs/reconcile";
+import { hmacSha256Hex } from "../src/payments/signature";
+
+const PORT = 4100;
+const API = `http://localhost:${PORT}`;
+const TEST_DB = (process.env.DATABASE_URL ?? "postgres://ownstream:ownstream@localhost:5433/ownstream").replace(
+  /\/[^/]+$/,
+  "/ownstream_test",
+);
+
+process.env.DATABASE_URL = TEST_DB;
+process.env.PAYMENT_PROVIDER = "mock";
+process.env.API_URL = API;
+process.env.PORT = String(PORT);
+
+execSync("npx drizzle-kit push --force", { env: process.env, stdio: "ignore" });
+execSync(
+  `psql "${TEST_DB}" -qc "TRUNCATE creators, tips, webhook_log, login_codes, sessions CASCADE"`,
+  { stdio: "inherit" },
+);
+
+const config = loadConfig();
+const { app, ctx } = await buildApp(config, { logger: false, reconcile: false });
+await app.listen({ port: PORT, host: "127.0.0.1" });
+
+let passed = 0;
+async function step(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✅ ${name}`);
+  } catch (err) {
+    console.error(`  ❌ ${name}`);
+    console.error(err);
+    await app.close();
+    process.exit(1);
+  }
+}
+
+let cookie = "";
+async function api<T = any>(method: string, path: string, body?: unknown, expectStatus = 200): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), cookie },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const setCookie = res.headers.get("set-cookie");
+  if (setCookie) cookie = setCookie.split(";")[0]!;
+  const json = await res.json().catch(() => ({}));
+  assert.equal(res.status, expectStatus, `${method} ${path} → ${res.status} ${JSON.stringify(json)}`);
+  return json as T;
+}
+
+/** Overlay client that records alerts and auto-acks them like the real overlay does. */
+function connectOverlay(token: string, opts: { autoAck?: boolean } = {}) {
+  const ws = new WebSocket(`ws://localhost:${PORT}/ws?token=${token}`);
+  const alerts: { tipId: string; message: string; name: string; at: number }[] = [];
+  const waiters: (() => void)[] = [];
+  let closeCode: number | null = null;
+  ws.on("message", (raw) => {
+    const msg = JSON.parse(String(raw)) as ServerToOverlay;
+    if (msg.type === "alert.show") {
+      alerts.push({ tipId: msg.alert.tipId, message: msg.alert.message, name: msg.alert.name, at: Date.now() });
+      if (opts.autoAck !== false) {
+        setTimeout(() => ws.send(JSON.stringify({ type: "alert.ack", tipId: msg.alert.tipId, state: "shown" })), 20);
+      }
+      waiters.splice(0).forEach((w) => w());
+    }
+  });
+  ws.on("close", (code) => (closeCode = code));
+  return {
+    ws,
+    alerts,
+    get closeCode() {
+      return closeCode;
+    },
+    opened: new Promise<void>((r) => ws.once("open", () => r())),
+    async waitForAlert(n: number, timeoutMs = 3000) {
+      const deadline = Date.now() + timeoutMs;
+      while (alerts.length < n) {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error(`expected ${n} alerts, got ${alerts.length}`);
+        await new Promise<void>((r) => {
+          waiters.push(r);
+          setTimeout(r, left);
+        });
+      }
+    },
+  };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function tipStatus(tipId: string) {
+  const [row] = await ctx.db.execute<{ status: string }>(`select status from tips where id = '${tipId}'` as any);
+  return row?.status;
+}
+
+console.log("\nOwnStream e2e\n");
+
+let overlayToken = "";
+await step("creator logs in with email OTP, picks handle, activates payouts", async () => {
+  const { devCode } = await api("POST", "/api/auth/request-code", { email: "creator@example.com" });
+  assert.match(devCode, /^\d{6}$/);
+  await api("POST", "/api/auth/verify", { email: "creator@example.com", code: "000000" === devCode ? "111111" : "000000" }, 401);
+  const v = await api("POST", "/api/auth/verify", { email: "creator@example.com", code: devCode });
+  assert.equal(v.needsOnboarding, true);
+  await api("POST", "/api/me/handle", { handle: "testcreator", displayName: "Test Creator" });
+  const page = await api("GET", "/api/c/testcreator");
+  assert.equal(page.acceptingTips, false);
+  await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000 }, 409);
+  await api("POST", "/api/me/payouts/onboard", {});
+  const me = await api("GET", "/api/me");
+  overlayToken = me.urls.alertsOverlay.split("/").pop();
+  assert.ok(overlayToken.startsWith("ovl_"));
+});
+
+await step("rejects invalid overlay tokens", async () => {
+  const bad = connectOverlay("ovl_nope");
+  await sleep(300);
+  assert.equal(bad.closeCode, 4003);
+});
+
+const overlay = connectOverlay(overlayToken);
+await overlay.opened;
+
+await step("tip page validates input server-side", async () => {
+  await api("POST", "/api/c/testcreator/tips", { amountMinor: 500 }, 400); // below ₹10 min
+  await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, message: "x".repeat(201) }, 400);
+  await api("POST", "/api/c/nobody/tips", { amountMinor: 10000 }, 404);
+});
+
+let firstTip = { tipId: "", orderId: "" };
+await step("PHASE 0: payment → signed webhook → overlay alert in < 3s", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, name: "Rahul", message: "Great stream bhai!" });
+  firstTip = { tipId: t.tipId, orderId: t.checkout.url.split("/").pop() };
+  assert.equal(await tipStatus(t.tipId), "pending_payment");
+  // Paying in the browser alone must not trigger anything.
+  await sleep(200);
+  assert.equal(overlay.alerts.length, 0);
+
+  const paidAt = Date.now();
+  await api("POST", `/api/dev/orders/${firstTip.orderId}/pay`, { outcome: "success" });
+  await overlay.waitForAlert(1);
+  const latency = overlay.alerts[0]!.at - paidAt;
+  assert.ok(latency < 3000, `latency ${latency}ms`);
+  assert.equal(overlay.alerts[0]!.message, "Great stream bhai!");
+  console.log(`     payment → overlay latency: ${latency}ms`);
+  await sleep(200);
+  assert.equal(await tipStatus(t.tipId), "shown");
+  const s = await api("GET", `/api/tips/${t.tipId}/status`);
+  assert.equal(s.status, "shown");
+});
+
+await step("duplicate webhook is a no-op; forged signature is rejected", async () => {
+  const body = JSON.stringify({
+    id: "evt_dupe_test",
+    event: "payment.captured",
+    payment: { id: "mock_pay_other", order_id: firstTip.orderId, amount: 10000, currency: "INR" },
+  });
+  const sig = hmacSha256Hex(config.mockWebhookSecret, body);
+  const forged = await fetch(`${API}/api/webhooks/mock`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mock-signature": "00".repeat(32) },
+    body,
+  });
+  assert.equal(forged.status, 400);
+  // Same order paid again by a different payment id → flagged, not double-shown.
+  const res = await fetch(`${API}/api/webhooks/mock`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mock-signature": sig },
+    body,
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, false);
+  await sleep(300);
+  assert.equal(overlay.alerts.length, 1);
+});
+
+await step("tampered amount in webhook does not mark the tip paid", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 50000, name: "Cheat" });
+  const orderId = t.checkout.url.split("/").pop();
+  const body = JSON.stringify({
+    id: "evt_tamper",
+    event: "payment.captured",
+    payment: { id: "mock_pay_tamper", order_id: orderId, amount: 100, currency: "INR" },
+  });
+  await fetch(`${API}/api/webhooks/mock`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(config.mockWebhookSecret, body) },
+    body,
+  });
+  assert.equal(await tipStatus(t.tipId), "pending_payment");
+});
+
+await step("abusive message is held; shows only after creator approves (with masking)", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, name: "Troll", message: "tu chutiya hai" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  await sleep(500);
+  assert.equal(await tipStatus(t.tipId), "held");
+  assert.equal(overlay.alerts.length, 1);
+  const viewer = await api("GET", `/api/tips/${t.tipId}/status`);
+  assert.equal(viewer.status, "received"); // moderation is invisible to the viewer
+  const stats = await api("GET", "/api/me/stats");
+  assert.equal(stats.heldCount, 1);
+  await api("POST", `/api/me/tips/${t.tipId}/approve`);
+  await overlay.waitForAlert(2);
+  assert.ok(!overlay.alerts[1]!.message.includes("chutiya"));
+});
+
+await step("failed payment never alerts", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, message: "won't show" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "fail" });
+  await sleep(300);
+  assert.equal(await tipStatus(t.tipId), "failed");
+  assert.equal(overlay.alerts.length, 2);
+});
+
+await step("lost webhook is recovered by the reconciliation job", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 20000, name: "Ghost", message: "webhook got lost" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success", deliverWebhook: false });
+  await sleep(300);
+  assert.equal(await tipStatus(t.tipId), "pending_payment");
+  const r = await reconcileOnce({
+    db: ctx.db, provider: ctx.provider, tips: ctx.tips, reconcileAfterMs: 0, expireAfterMs: 60_000, log: { info() {}, error() {} },
+  });
+  assert.equal(r.paid, 1);
+  await overlay.waitForAlert(3);
+  assert.equal(overlay.alerts[2]!.message, "webhook got lost");
+});
+
+await step("tips paid while OBS is closed play in order when the overlay reconnects", async () => {
+  await sleep(150); // let the previous alert's ack land (an un-acked alert would correctly replay)
+  overlay.ws.close();
+  await sleep(200);
+  const ids: string[] = [];
+  for (const msg of ["offline one", "offline two"]) {
+    const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, message: msg });
+    await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+    ids.push(t.tipId);
+  }
+  await sleep(300);
+  assert.equal(await tipStatus(ids[0]!), "queued");
+  const again = connectOverlay(overlayToken);
+  await again.waitForAlert(2);
+  assert.deepEqual(again.alerts.map((a) => a.message), ["offline one", "offline two"]);
+  await sleep(150);
+  assert.equal(await tipStatus(ids[1]!), "shown");
+  again.ws.close();
+});
+
+await step("only one alert on screen at a time; next plays after ack", async () => {
+  const slow = connectOverlay(overlayToken, { autoAck: false });
+  await slow.opened;
+  for (const msg of ["burst 1", "burst 2"]) {
+    const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, message: msg });
+    await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  }
+  await slow.waitForAlert(1);
+  await sleep(400);
+  assert.equal(slow.alerts.length, 1);
+  slow.ws.send(JSON.stringify({ type: "alert.ack", tipId: slow.alerts[0]!.tipId, state: "shown" }));
+  await slow.waitForAlert(2);
+  assert.equal(slow.alerts[1]!.message, "burst 2");
+  slow.ws.send(JSON.stringify({ type: "alert.ack", tipId: slow.alerts[1]!.tipId, state: "shown" }));
+  await sleep(100);
+  slow.ws.close();
+});
+
+await step("test alert button + rotating a leaked overlay URL", async () => {
+  const o = connectOverlay(overlayToken);
+  await o.opened;
+  await api("POST", "/api/me/overlay/test-alert");
+  await o.waitForAlert(1);
+  assert.ok(o.alerts[0]!.tipId.startsWith("test_"));
+  await api("POST", "/api/me/overlay/rotate");
+  await sleep(300);
+  assert.equal(o.closeCode, 4003);
+  const me = await api("GET", "/api/me");
+  assert.notEqual(me.urls.alertsOverlay.split("/").pop(), overlayToken);
+});
+
+await step("dashboard stats add up (gross & 3% platform fee)", async () => {
+  const s = await api("GET", "/api/me/stats");
+  // shown: 100 + 100(approved) + 200(reconciled) + 100 + 100 + 100 + 100 = ₹800
+  assert.equal(s.allTime.count, 7);
+  assert.equal(s.allTime.grossMinor, 80000);
+  assert.equal(s.allTime.feeMinor, 2400);
+});
+
+await app.close();
+console.log(`\n${passed} checks passed\n`);
+process.exit(0);
