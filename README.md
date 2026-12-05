@@ -8,8 +8,7 @@ QR / link tipping for live streams: a replacement for Super Chat. Viewers scan a
 docker compose up -d          # Postgres on :5433 (also creates ownstream_test)
 cp .env.example .env          # defaults use the mock payment provider, no keys needed
 pnpm install
-pnpm db:push                  # create tables
-pnpm dev                      # API on :4000, web on :3000
+pnpm dev                      # API on :4000 (applies DB migrations on boot), web on :3000
 ```
 
 1. Open http://localhost:3000/login. In dev mode the login code is shown on screen (and printed in the server log).
@@ -35,6 +34,12 @@ pnpm typecheck
 2. Enable **Route** and create a linked account for the creator. Paste its `acc_…` id on the dashboard.
 3. Expose the API so Razorpay can reach it: `cloudflared tunnel --url http://localhost:4000`. Set `API_URL` to that URL.
 4. Razorpay → Webhooks → `{API_URL}/api/webhooks/razorpay`, with events `payment.captured`, `payment.failed`, `refund.processed` and `payment.dispute.created`. Put the webhook secret in `RAZORPAY_WEBHOOK_SECRET`.
+
+## Production
+
+See **[DEPLOY.md](DEPLOY.md)**. It's one `docker compose -f docker-compose.prod.yml up -d --build` behind Caddy (automatic HTTPS). The production-readiness work (config validation, migrations, CSRF/bot protection, security headers, graceful shutdown, Docker, CI) is described in [plan1.md](plan1.md).
+
+Schema changes: edit `apps/server/src/db/schema.ts`, run `pnpm --filter @ownstream/server db:generate`, and commit the new SQL file in `apps/server/drizzle/`. It's applied automatically on the next boot.
 
 ## Layout
 
