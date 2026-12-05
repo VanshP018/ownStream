@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Footer } from "@/components/footer";
 
 export default function Home() {
   return (
+    <>
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-8 px-6 py-16">
       <p className="text-sm font-semibold tracking-widest text-brand uppercase">OwnStream</p>
       <h1 className="text-4xl leading-tight font-bold sm:text-6xl">
@@ -27,5 +29,7 @@ export default function Home() {
         <li className="rounded-xl border border-line bg-panel p-4">🎥 OBS / Streamlabs browser-source overlays</li>
       </ul>
     </main>
+    <Footer />
+    </>
   );
 }

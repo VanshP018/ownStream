@@ -28,4 +28,14 @@ export async function serverApi<T>(path: string): Promise<T | null> {
   return (await res.json()) as T;
 }
 
-export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:4000/ws";
+/**
+ * Overlay WebSocket URL, worked out at runtime so one build works on any domain:
+ *  - production: same origin as the page (Caddy routes /ws to the API) → wss://host/ws
+ *  - dev: Next.js on :3000, API on :4000 → ws://host:4000/ws (also works from a phone on the LAN)
+ */
+export function wsUrl(): string {
+  if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
+  const { protocol, hostname, host, port } = window.location;
+  if (port === "3000") return `ws://${hostname}:4000/ws`;
+  return `${protocol === "https:" ? "wss" : "ws"}://${host}/ws`;
+}

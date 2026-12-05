@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { OverlayToServer, ServerToOverlay } from "@ownstream/shared";
-import { WS_URL } from "./api";
+import { wsUrl } from "./api";
 
 export type SocketState = "connecting" | "open" | "closed" | "invalid";
 
@@ -29,7 +29,7 @@ export function useOverlaySocket(token: string, onMessage: (msg: ServerToOverlay
 
     const connect = () => {
       setState("connecting");
-      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
+      const ws = new WebSocket(`${wsUrl()}?token=${encodeURIComponent(token)}`);
       mine = ws;
       wsRef.current = ws;
       ws.onopen = () => {
