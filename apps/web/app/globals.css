@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0b0b10;
+  --color-panel: #14141c;
+  --color-panel-2: #1c1c27;
+  --color-line: #2a2a38;
+  --color-ink: #f4f4f7;
+  --color-muted: #9a9aae;
+  --color-brand: #ff4d6d;
+  --color-brand-2: #ffb703;
+  --color-ok: #2ecc71;
+  --color-warn: #f5a524;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+
+/* Overlays render inside OBS as transparent layers. */
+body.overlay {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+@keyframes alert-in {
+  0% { opacity: 0; transform: translateY(40px) scale(0.92); }
+  60% { opacity: 1; transform: translateY(-6px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes alert-out {
+  to { opacity: 0; transform: translateY(-30px) scale(0.96); }
+}
+@keyframes shine {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.alert-in { animation: alert-in 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.alert-out { animation: alert-out 400ms ease-in both; }
+.shine {
+  background: linear-gradient(90deg, var(--color-brand-2), #fff 50%, var(--color-brand-2));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 2.5s linear infinite;
+}
