@@ -20,6 +20,8 @@ export const createTipSchema = z.object({
   message: z.string().trim().max(500).optional().default(""),
   email: z.union([z.literal(""), z.string().trim().email().max(200)]).optional().default(""),
   source: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,16}$/).optional(),
+  /** Cloudflare Turnstile token; required when the server has Turnstile configured. */
+  turnstileToken: z.string().max(2048).optional(),
 });
 export type CreateTipInput = z.infer<typeof createTipSchema>;
 
