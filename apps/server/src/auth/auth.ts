@@ -1,0 +1,121 @@
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { Db } from "../db/client";
+import {
+  alertSettings,
+  creators,
+  loginCodes,
+  moderationSettings,
+  overlayTokens,
+  sessions,
+  tipPages,
+  type Creator,
+} from "../db/schema";
+
+export const SESSION_COOKIE = "os_session";
+const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+const CODE_TTL_MS = 10 * 60_000;
+const MAX_CODE_ATTEMPTS = 5;
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export function newOverlayToken(): string {
+  return `ovl_${nanoid(32)}`;
+}
+
+export class AuthService {
+  constructor(
+    private db: Db,
+    private opts: { isProd: boolean; sendCode: (email: string, code: string) => Promise<void> },
+  ) {}
+
+  /** Returns the code itself only outside production (shown on the dev login screen). */
+  async requestCode(email: string): Promise<{ devCode?: string }> {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    await this.db.insert(loginCodes).values({
+      email,
+      codeHash: sha256(`${email}:${code}`),
+      expiresAt: new Date(Date.now() + CODE_TTL_MS),
+    });
+    await this.opts.sendCode(email, code);
+    return this.opts.isProd ? {} : { devCode: code };
+  }
+
+  /** Verifies the code, creates the creator on first login, returns a raw session token. */
+  async verifyCode(email: string, code: string): Promise<{ sessionToken: string; creator: Creator } | null> {
+    const [row] = await this.db
+      .select()
+      .from(loginCodes)
+      .where(and(eq(loginCodes.email, email), isNull(loginCodes.consumedAt), gt(loginCodes.expiresAt, new Date())))
+      .orderBy(desc(loginCodes.createdAt))
+      .limit(1);
+    if (!row || row.attempts >= MAX_CODE_ATTEMPTS) return null;
+
+    const ok = timingSafeEqual(Buffer.from(row.codeHash), Buffer.from(sha256(`${email}:${code}`)));
+    if (!ok) {
+      await this.db.update(loginCodes).set({ attempts: row.attempts + 1 }).where(eq(loginCodes.id, row.id));
+      return null;
+    }
+    await this.db.update(loginCodes).set({ consumedAt: new Date() }).where(eq(loginCodes.id, row.id));
+
+    const creator = await this.db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(creators).where(eq(creators.email, email));
+      if (existing) return existing;
+      const [created] = await tx.insert(creators).values({ email }).returning();
+      const id = created!.id;
+      // Defaults for every per-creator settings table so the rest of the code can assume they exist.
+      await tx.insert(tipPages).values({ creatorId: id });
+      await tx.insert(alertSettings).values({ creatorId: id });
+      await tx.insert(moderationSettings).values({ creatorId: id });
+      await tx.insert(overlayTokens).values({ creatorId: id, token: newOverlayToken() });
+      return created!;
+    });
+
+    const sessionToken = randomBytes(32).toString("base64url");
+    await this.db.insert(sessions).values({
+      tokenHash: sha256(sessionToken),
+      creatorId: creator.id,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    });
+    return { sessionToken, creator };
+  }
+
+  async creatorForSession(token: string | undefined): Promise<Creator | null> {
+    if (!token) return null;
+    const [row] = await this.db
+      .select({ creator: creators })
+      .from(sessions)
+      .innerJoin(creators, eq(creators.id, sessions.creatorId))
+      .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, new Date())));
+    return row?.creator ?? null;
+  }
+
+  async logout(token: string | undefined) {
+    if (token) await this.db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
+  }
+
+  cookieOptions() {
+    return {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax" as const,
+      secure: this.opts.isProd,
+      maxAge: SESSION_TTL_MS / 1000,
+    };
+  }
+
+  /** Fastify preHandler: 401 unless logged in; sets req.creator. */
+  requireCreator = async (req: FastifyRequest, reply: FastifyReply) => {
+    const creator = await this.creatorForSession(req.cookies[SESSION_COOKIE]);
+    if (!creator) return reply.code(401).send({ error: "Not logged in" });
+    req.creator = creator;
+  };
+}
+
+declare module "fastify" {
+  interface FastifyRequest {
+    creator: Creator;
+  }
+}
