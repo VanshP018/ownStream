@@ -92,7 +92,16 @@ export async function buildApp(
 
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
-  await app.register(websocket, { options: { maxPayload: 4 * 1024 } });
+  await app.register(websocket, {
+    options: { maxPayload: 4 * 1024 },
+    // On shutdown, close overlays with 1012 ("service restart") rather than the plugin's default
+    // code-less close, so they know to reconnect promptly to the new process.
+    preClose(this: FastifyInstance, done: () => void) {
+      realtime.shutdown();
+      for (const client of this.websocketServer.clients) client.close(1012, "server restarting");
+      this.websocketServer.close(done);
+    },
+  });
 
   const allowedOrigins = new Set([new URL(config.webUrl).origin, new URL(config.apiUrl).origin]);
   app.addHook("onRequest", async (req, reply) => {
@@ -188,10 +197,6 @@ export async function buildApp(
     every(60 * 60_000, LOCKS.cleanup, "cleanup", () => auth.purgeExpired());
   }
 
-  app.addHook("preClose", async () => {
-    // Tell overlays we're restarting (1012) so they reconnect promptly to the new process.
-    realtime.shutdown();
-  });
   app.addHook("onClose", async () => {
     for (const t of timers) clearInterval(t);
     await sql.end({ timeout: 5 });
