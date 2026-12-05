@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatMoney, toMinor } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { Button, ErrorText, Input } from "@/components/ui";
@@ -16,6 +16,7 @@ export interface TipPageConfig {
   messageMaxLen: number;
   allowAnonymous: boolean;
   acceptingTips: boolean;
+  turnstileSiteKey: string | null;
 }
 
 type Checkout =
@@ -34,18 +35,55 @@ type Checkout =
 declare global {
   interface Window {
     Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+    turnstile?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      reset: (id?: string) => void;
+    };
   }
 }
 
-function loadRazorpay(): Promise<void> {
-  if (window.Razorpay) return Promise.resolve();
+function loadScript(src: string, ready: () => boolean): Promise<void> {
+  if (ready()) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.src = src;
+    s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Couldn't load the payment window. Check your connection."));
-    document.body.appendChild(s);
+    s.onerror = () => reject(new Error("Couldn't load a required script. Check your connection."));
+    document.head.appendChild(s);
   });
+}
+
+/** Cloudflare Turnstile (usually invisible). Calls onToken with a fresh single-use token. */
+function useTurnstile(siteKey: string | null, el: React.RefObject<HTMLDivElement | null>, onToken: (t: string) => void) {
+  const widgetId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!siteKey || !el.current) return;
+    let cancelled = false;
+    loadScript("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", () => !!window.turnstile)
+      .then(() => {
+        if (cancelled || !el.current || !window.turnstile || widgetId.current) return;
+        widgetId.current = window.turnstile.render(el.current, {
+          sitekey: siteKey,
+          theme: "dark",
+          size: "flexible",
+          callback: onToken,
+          "expired-callback": () => onToken(""),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteKey]);
+  return () => {
+    if (widgetId.current) window.turnstile?.reset(widgetId.current);
+  };
+}
+
+function loadRazorpay(): Promise<void> {
+  return loadScript("https://checkout.razorpay.com/v1/checkout.js", () => !!window.Razorpay);
 }
 
 export function TipForm({ handle, config, source }: { handle: string; config: TipPageConfig; source?: string }) {
@@ -58,6 +96,10 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [humanToken, setHumanToken] = useState("");
+  const turnstileEl = useRef<HTMLDivElement>(null);
+  const resetTurnstile = useTurnstile(config.turnstileSiteKey, turnstileEl, setHumanToken);
+  const needsHuman = !!config.turnstileSiteKey;
 
   const effective = custom ? toMinor(custom) : amountMinor;
   const tooLow = effective !== null && effective < config.minAmountMinor;
@@ -75,6 +117,7 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         message,
         email,
         ...(source ? { source } : {}),
+        ...(needsHuman ? { turnstileToken: humanToken } : {}),
       });
 
       if (checkout.kind === "redirect") {
@@ -99,6 +142,9 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setBusy(false);
+      // Turnstile tokens are single-use: get a fresh one for the next attempt.
+      setHumanToken("");
+      resetTurnstile();
     }
   }
 
@@ -179,9 +225,10 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         <p className="text-sm break-words text-muted">{message || "Your message will appear here"}</p>
       </div>
 
+      {needsHuman && <div ref={turnstileEl} className="min-h-[65px]" />}
       <ErrorText>{error}</ErrorText>
-      <Button type="submit" disabled={busy || !effective || tooLow} className="w-full py-3.5 text-base">
-        {busy ? "Opening payment…" : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
+      <Button type="submit" disabled={busy || !effective || tooLow || (needsHuman && !humanToken)} className="w-full py-3.5 text-base">
+        {busy ? "Opening payment…" : needsHuman && !humanToken ? "Checking you're human…" : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
       </Button>
       <p className="text-center text-xs text-muted">UPI · Cards · Netbanking</p>
     </form>

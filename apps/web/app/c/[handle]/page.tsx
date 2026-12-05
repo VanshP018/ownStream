@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Footer } from "@/components/footer";
 import { serverApi } from "@/lib/api";
 import { TipForm, type TipPageConfig } from "./tip-form";
 
@@ -45,6 +46,7 @@ export default async function TipPage({ params, searchParams }: Props) {
         Payments are processed securely by a licensed payment gateway. Tips are non-refundable. Messages may be
         moderated by the creator; your tip still reaches them even if a message isn&apos;t shown.
       </p>
+      <Footer />
     </main>
   );
 }
