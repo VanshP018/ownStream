@@ -19,6 +19,12 @@ export const tipStatus = pgEnum("tip_status", TIP_STATUSES);
 export const moderationMode = pgEnum("moderation_mode", MODERATION_MODES);
 export const payoutStatus = pgEnum("payout_status", ["pending", "active", "suspended"]);
 export const tokenKind = pgEnum("token_kind", ["overlay"]);
+// How a tip's creator share reaches the creator's bank:
+//  auto     – settled automatically by the gateway (tips from before withdrawals existed)
+//  held     – parked on hold at the gateway until the creator withdraws
+//  released – released by a withdrawal; the gateway pays it out on its next settlement
+export const tipSettlement = pgEnum("tip_settlement", ["auto", "held", "released"]);
+export const withdrawalStatus = pgEnum("withdrawal_status", ["processing", "paid", "failed"]);
 
 export const creators = pgTable("creators", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -36,8 +42,32 @@ export const payoutAccounts = pgTable("payout_accounts", {
   // Razorpay Route linked account id (acc_xxx) / Stripe Connect account id. Null for mock.
   providerAccountId: text("provider_account_id"),
   status: payoutStatus("status").notNull().default("pending"),
+  // Settlement bank, as entered by the creator. Only the last 4 digits of the account are kept here;
+  // the full number (and PAN) go straight to the gateway.
+  bankLast4: text("bank_last4"),
+  bankIfsc: text("bank_ifsc"),
+  beneficiaryName: text("beneficiary_name"),
+  bankStatus: text("bank_status"), // pending | verified | failed (gateway penny-drop check)
+  // Razorpay Route product configuration id (acc_prd_xxx), needed to change the settlement bank.
+  productConfigId: text("product_config_id"),
   createdAt: createdAt(),
 });
+
+export const withdrawals = pgTable(
+  "withdrawals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    creatorId: uuid("creator_id").notNull().references(() => creators.id, { onDelete: "cascade" }),
+    amountMinor: integer("amount_minor").notNull(),
+    tipCount: integer("tip_count").notNull(),
+    status: withdrawalStatus("status").notNull().default("processing"),
+    bankLast4: text("bank_last4"),
+    failureReason: text("failure_reason"),
+    createdAt: createdAt(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+  },
+  (t) => [index("withdrawals_creator_idx").on(t.creatorId, t.createdAt), index("withdrawals_status_idx").on(t.status)],
+);
 
 export const tipPages = pgTable("tip_pages", {
   creatorId: uuid("creator_id").primaryKey().references(() => creators.id, { onDelete: "cascade" }),
@@ -100,6 +130,10 @@ export const tips = pgTable(
     gateway: text("gateway").notNull(),
     gatewayOrderId: text("gateway_order_id").notNull().unique(),
     gatewayPaymentId: text("gateway_payment_id").unique(),
+    // Gateway transfer carrying the creator share (Razorpay trf_xxx), and how it settles.
+    gatewayTransferId: text("gateway_transfer_id"),
+    settlement: tipSettlement("settlement").notNull().default("auto"),
+    withdrawalId: uuid("withdrawal_id").references(() => withdrawals.id),
     createdAt: createdAt(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     queuedAt: timestamp("queued_at", { withTimezone: true }),
@@ -108,6 +142,8 @@ export const tips = pgTable(
   (t) => [
     index("tips_creator_status_idx").on(t.creatorId, t.status),
     index("tips_status_created_idx").on(t.status, t.createdAt),
+    index("tips_creator_settlement_idx").on(t.creatorId, t.settlement),
+    index("tips_withdrawal_idx").on(t.withdrawalId),
   ],
 );
 
@@ -154,3 +190,4 @@ export const sessions = pgTable("sessions", {
 
 export type Tip = typeof tips.$inferSelect;
 export type Creator = typeof creators.$inferSelect;
+export type Withdrawal = typeof withdrawals.$inferSelect;
