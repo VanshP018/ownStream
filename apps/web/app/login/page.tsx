@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { CenteredShell } from "@/components/shell";
 import { Button, ErrorText, Field, Input } from "@/components/ui";
 
 export default function Login() {
@@ -43,24 +44,27 @@ export default function Login() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4">
-      <p className="mb-1 text-sm font-semibold tracking-widest text-brand uppercase">OwnStream</p>
-      <h1 className="mb-6 text-2xl font-bold">Creator login</h1>
+    <CenteredShell>
+      <h1 className="display text-3xl">
+        <span className="text-gradient">{step === "email" ? "Welcome back" : "Check your inbox"}</span>
+      </h1>
+      <p className="mt-2 mb-7 text-sm text-muted">
+        {step === "email" ? "Sign in or create your creator account. No password needed." : `We sent a 6-digit code to ${email}.`}
+      </p>
       {step === "email" ? (
         <form onSubmit={requestCode} className="space-y-4">
           <Field label="Email">
             <Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
           </Field>
           <ErrorText>{error}</ErrorText>
-          <Button className="w-full" disabled={busy}>
-            {busy ? "Sending…" : "Send login code"}
+          <Button className="w-full py-3" disabled={busy}>
+            {busy ? "Sending…" : "Continue with email"}
           </Button>
         </form>
       ) : (
         <form onSubmit={verify} className="space-y-4">
-          <p className="text-sm text-muted">We sent a 6-digit code to {email}.</p>
           {devCode && (
-            <p className="rounded-lg bg-warn/15 px-3 py-2 text-sm text-warn">
+            <p className="rounded-2xl border border-warn/25 bg-warn/10 px-4 py-2.5 text-sm text-warn">
               Dev mode, your code is <b className="font-mono">{devCode}</b>
             </p>
           )}
@@ -72,11 +76,11 @@ export default function Login() {
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              className="text-center font-mono text-2xl tracking-[0.5em]"
+              className="py-4 text-center font-mono text-3xl tracking-[0.6em]"
             />
           </Field>
           <ErrorText>{error}</ErrorText>
-          <Button className="w-full" disabled={busy || code.length !== 6}>
+          <Button className="w-full py-3" disabled={busy || code.length !== 6}>
             {busy ? "Checking…" : "Log in"}
           </Button>
           <button type="button" className="w-full text-sm text-muted hover:text-ink" onClick={() => setStep("email")}>
@@ -84,6 +88,6 @@ export default function Login() {
           </button>
         </form>
       )}
-    </main>
+    </CenteredShell>
   );
 }
