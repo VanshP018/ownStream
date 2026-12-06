@@ -10,6 +10,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "e2e": "pnpm --filter @ownstream/server e2e"
+    "e2e": "pnpm --filter @ownstream/server e2e",
+    "check:env": "pnpm --filter @ownstream/server check:env"
   }
 }
