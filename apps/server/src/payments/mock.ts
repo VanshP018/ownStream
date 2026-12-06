@@ -2,7 +2,11 @@ import { nanoid } from "nanoid";
 import { header, hmacSha256Hex, verifyHmacSha256 } from "./signature";
 import {
   WebhookSignatureError,
+  type BankDetails,
   type CreateOrderInput,
+  type LinkedAccount,
+  type LinkedAccountInput,
+  type TransferSettlement,
   type CreatedOrder,
   type OrderPaymentStatus,
   type PaymentProvider,
@@ -24,6 +28,8 @@ interface MockOrder {
 export class MockProvider implements PaymentProvider {
   readonly name = "mock";
   private orders = new Map<string, MockOrder>();
+  /** Released transfer ids. Mock transfers settle the moment they're released. */
+  private released = new Set<string>();
 
   constructor(
     private opts: { webhookSecret: string; apiUrl: string; webUrl: string },
@@ -101,5 +107,27 @@ export class MockProvider implements PaymentProvider {
       body,
     });
     if (!res.ok) throw new Error(`Mock webhook delivery failed: ${res.status}`);
+  }
+
+  // ── payouts: in-memory stand-ins for Razorpay Route ──
+
+  async createLinkedAccount(input: LinkedAccountInput): Promise<LinkedAccount> {
+    return { accountId: `acc_mock_${input.referenceId.replace(/-/g, "").slice(0, 14)}`, productConfigId: "acc_prd_mock", bankStatus: "verified" };
+  }
+
+  async updateSettlementBank(_accountId: string, _productConfigId: string | null, _bank: BankDetails) {
+    return "verified" as const;
+  }
+
+  async fetchPaymentTransferId(paymentId: string): Promise<string | null> {
+    return `mock_trf_${paymentId}`;
+  }
+
+  async releaseTransfer(transferId: string): Promise<void> {
+    this.released.add(transferId);
+  }
+
+  async fetchTransferSettlement(transferId: string): Promise<TransferSettlement> {
+    return this.released.has(transferId) ? "settled" : "on_hold";
   }
 }

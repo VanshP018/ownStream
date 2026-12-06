@@ -1,7 +1,12 @@
 import { header, verifyHmacSha256 } from "./signature";
+import { createHash } from "node:crypto";
 import {
   WebhookSignatureError,
+  type BankDetails,
   type CreateOrderInput,
+  type LinkedAccount,
+  type LinkedAccountInput,
+  type TransferSettlement,
   type CreatedOrder,
   type OrderPaymentStatus,
   type PaymentProvider,
@@ -9,6 +14,18 @@ import {
 } from "./provider";
 
 const API = "https://api.razorpay.com/v1";
+const API_V2 = "https://api.razorpay.com/v2";
+
+interface LinkedAccountEntity {
+  id: string;
+  product_config?: {
+    id?: string;
+    active_configuration?: { settlement_accounts?: { verification_status?: string }[] };
+  };
+}
+
+const bankStatus = (s: string | undefined): LinkedAccount["bankStatus"] =>
+  s === "verified" ? "verified" : s === "failed" ? "failed" : "pending";
 
 interface RazorpayPaymentEntity {
   id: string;
@@ -33,12 +50,18 @@ export class RazorpayProvider implements PaymentProvider {
     private opts: { keyId: string; keySecret: string; webhookSecret: string; brandName: string; timeoutMs: number },
   ) {}
 
-  private async api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-    const res = await fetch(`${API}${path}`, {
+  private async api<T>(
+    method: "GET" | "POST" | "PATCH",
+    path: string,
+    body?: unknown,
+    opts: { base?: string; headers?: Record<string, string> } = {},
+  ): Promise<T> {
+    const res = await fetch(`${opts.base ?? API}${path}`, {
       method,
       headers: {
         authorization: `Basic ${Buffer.from(`${this.opts.keyId}:${this.opts.keySecret}`).toString("base64")}`,
         "content-type": "application/json",
+        ...opts.headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(this.opts.timeoutMs),
@@ -62,7 +85,7 @@ export class RazorpayProvider implements PaymentProvider {
           account: input.payoutAccountId,
           amount: input.creatorShareMinor,
           currency: input.currency,
-          on_hold: false,
+          on_hold: input.holdTransfer,
         },
       ],
     });
@@ -139,5 +162,76 @@ export class RazorpayProvider implements PaymentProvider {
     }
     if (res.items.length > 0 && res.items.every((p) => p.status === "failed")) return { status: "failed" };
     return { status: "pending" };
+  }
+
+  // ───────────────────────── payouts (Route) ─────────────────────────
+  // Endpoints per Razorpay's Route API docs (linked account composite create, settlement hold).
+  // Not yet exercised against a live Razorpay account; run the full flow in test mode before launch.
+
+  /** One call creates the linked account, its Route product config and the settlement bank. */
+  async createLinkedAccount(input: LinkedAccountInput): Promise<LinkedAccount> {
+    const fingerprint = createHash("sha256").update(`${input.accountNumber}|${input.ifsc}`).digest("hex").slice(0, 16);
+    const acc = await this.api<LinkedAccountEntity>(
+      "POST",
+      "/accounts",
+      {
+        type: "route",
+        tnc_accepted: true,
+        reference_id: input.referenceId,
+        email: input.email,
+        legal_business_name: input.beneficiaryName,
+        business_type: "individual",
+        stakeholder: { name: input.beneficiaryName, email: input.email, kyc: { pan: input.pan } },
+        settlement_accounts: [
+          {
+            method: "bank_account",
+            bank_account: {
+              account_number: input.accountNumber,
+              beneficiary_name: input.beneficiaryName,
+              code_type: "ifsc",
+              code: input.ifsc,
+              currency: "INR",
+              is_default: true,
+            },
+          },
+        ],
+      },
+      { base: API_V2, headers: { "Idempotency-Key": `acc-${input.referenceId}-${fingerprint}` } },
+    );
+    return {
+      accountId: acc.id,
+      productConfigId: acc.product_config?.id ?? null,
+      bankStatus: bankStatus(acc.product_config?.active_configuration?.settlement_accounts?.[0]?.verification_status),
+    };
+  }
+
+  async updateSettlementBank(accountId: string, productConfigId: string | null, bank: BankDetails) {
+    if (!productConfigId) throw new Error("Linked account has no Route product configuration id");
+    await this.api(
+      "PATCH",
+      `/accounts/${accountId}/products/${productConfigId}`,
+      {
+        settlements: { account_number: bank.accountNumber, ifsc_code: bank.ifsc, beneficiary_name: bank.beneficiaryName },
+        tnc_accepted: true,
+      },
+      { base: API_V2 },
+    );
+    return "pending" as const; // re-verified by Razorpay (penny drop)
+  }
+
+  async fetchPaymentTransferId(paymentId: string): Promise<string | null> {
+    const res = await this.api<{ items: { id: string }[] }>("GET", `/payments/${paymentId}/transfers`);
+    return res.items[0]?.id ?? null;
+  }
+
+  async releaseTransfer(transferId: string): Promise<void> {
+    await this.api("PATCH", `/transfers/${transferId}`, { on_hold: false });
+  }
+
+  async fetchTransferSettlement(transferId: string): Promise<TransferSettlement> {
+    const t = await this.api<{ settlement_status?: string; on_hold?: boolean }>("GET", `/transfers/${transferId}`);
+    if (t.settlement_status === "settled") return "settled";
+    if (t.on_hold || t.settlement_status === "on_hold") return "on_hold";
+    return "pending";
   }
 }
