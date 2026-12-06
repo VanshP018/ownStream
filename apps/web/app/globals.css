@@ -399,3 +399,30 @@ body.overlay {
   .card-fx, .card-fx:hover { transform: none; }
   .card-fx-ring { animation: none; }
 }
+
+/* Policy pages (components/legal-page.tsx): readable lists and emphasis inside clauses. */
+.legal-prose ul:not(.plain) {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 0;
+}
+.legal-prose ul:not(.plain) > li {
+  position: relative;
+  padding-left: 1.25rem;
+  list-style: none;
+}
+.legal-prose ul:not(.plain) > li::before {
+  content: "";
+  position: absolute;
+  left: 0.25rem;
+  top: 0.7em;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--color-line-strong);
+}
+.legal-prose b,
+.legal-prose strong {
+  color: var(--color-ink);
+  font-weight: 500;
+}
