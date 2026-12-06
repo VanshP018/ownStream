@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMediaId } from "./media";
 
 export const HANDLE_REGEX = /^[a-z0-9_]{3,24}$/;
 export const RESERVED_HANDLES = new Set([
@@ -18,6 +19,8 @@ export const createTipSchema = z.object({
   amountMinor: z.number().int().positive().max(10_000_000), // ₹1,00,000 hard cap
   name: z.string().trim().max(40).optional().default(""),
   message: z.string().trim().max(500).optional().default(""),
+  /** Optional built-in sticker or GIF id (see media.ts). */
+  media: z.string().max(32).refine(isMediaId, "Unknown sticker or GIF").nullable().optional().default(null),
   email: z.union([z.literal(""), z.string().trim().email().max(200)]).optional().default(""),
   source: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,16}$/).optional(),
   /** Cloudflare Turnstile token; required when the server has Turnstile configured. */
@@ -32,6 +35,9 @@ export const tipPageSettingsSchema = z.object({
   presetAmountsMinor: z.array(z.number().int().min(100).max(10_000_000)).min(1).max(6),
   messageMaxLen: z.number().int().min(0).max(500),
   allowAnonymous: z.boolean(),
+  /** Let viewers attach a sticker or GIF, and the smallest tip that can carry one. */
+  mediaEnabled: z.boolean().default(true),
+  mediaMinAmountMinor: z.number().int().min(0).max(10_000_000).default(0),
 });
 export type TipPageSettings = z.infer<typeof tipPageSettingsSchema>;
 

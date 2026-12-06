@@ -6,6 +6,8 @@ export interface AlertPayload {
   amountMinor: number;
   currency: "INR";
   message: string;
+  /** Built-in sticker or GIF id, or null. */
+  media: string | null;
   durationMs: number;
   sound: boolean;
   tts: boolean;
