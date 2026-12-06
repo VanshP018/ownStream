@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Footer } from "@/components/footer";
+import { Logo } from "@/components/logo";
+import { Backdrop, CenteredShell, StatusOrb } from "@/components/shell";
 import { serverApi } from "@/lib/api";
 import { TipForm, type TipPageConfig } from "./tip-form";
 
@@ -18,35 +20,58 @@ export default async function TipPage({ params, searchParams }: Props) {
 
   if (!page) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
-        <p className="text-5xl">🤷</p>
-        <h1 className="text-xl font-semibold">Creator not found</h1>
-        <p className="text-muted">Double-check the link or QR code on stream.</p>
-      </main>
+      <CenteredShell>
+        <div className="text-center">
+          <StatusOrb>🤷</StatusOrb>
+          <h1 className="display mt-6 text-2xl text-gradient">Creator not found</h1>
+          <p className="mt-2 text-muted">Double-check the link or QR code on stream.</p>
+        </div>
+      </CenteredShell>
     );
   }
 
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-4 py-8">
-      <header className="mb-6 text-center">
-        <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-brand to-brand-2 text-2xl font-bold text-white">
-          {page.displayName.slice(0, 1).toUpperCase()}
+    <>
+      <Backdrop tone="ember" />
+      <main className="mx-auto min-h-dvh max-w-md px-4 pt-6 pb-4">
+        <div className="mb-8 flex justify-center">
+          <Logo size="sm" />
         </div>
-        <h1 className="text-2xl font-bold">Support {page.displayName}</h1>
-        {page.bio && <p className="mt-1 text-sm text-muted">{page.bio}</p>}
-      </header>
-      {page.acceptingTips ? (
-        <TipForm handle={page.handle} config={page} source={src} />
-      ) : (
-        <p className="rounded-2xl border border-line bg-panel p-6 text-center text-muted">
-          {page.displayName} is still setting up payments. Check back soon!
+        {page.demoMode && (
+          <p className="mb-6 rounded-full border border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">
+            <b>Demo</b> · payments are simulated, no real money is charged
+          </p>
+        )}
+        <header className="mb-7 text-center">
+          <div className="relative mx-auto mb-4 h-20 w-20">
+            <div className="absolute inset-0 animate-[spin_8s_linear_infinite] rounded-full bg-[conic-gradient(from_0deg,var(--color-brand),var(--color-brand-2),#ff4d6d,var(--color-brand))] blur-[2px]" />
+            <div className="absolute inset-[3px] grid place-items-center rounded-full bg-panel text-3xl font-medium text-ink">
+              {page.displayName.slice(0, 1).toUpperCase()}
+            </div>
+            <span className="absolute -right-1 bottom-1 flex items-center gap-1 rounded-full border border-bg bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+              <span className="live-dot h-1 w-1 rounded-full bg-white" />
+              LIVE
+            </span>
+          </div>
+          <h1 className="display text-3xl">
+            <span className="display-dim">Support </span>
+            <span className="text-gradient">{page.displayName}</span>
+          </h1>
+          {page.bio && <p className="mt-2 text-sm text-muted">{page.bio}</p>}
+        </header>
+        {page.acceptingTips ? (
+          <TipForm handle={page.handle} config={page} source={src} />
+        ) : (
+          <p className="glass rounded-[var(--radius-panel)] p-7 text-center text-muted">
+            {page.displayName} is still setting up payments. Check back soon!
+          </p>
+        )}
+        <p className="mt-6 text-center text-xs leading-relaxed text-faint">
+          Payments are processed securely by a licensed payment gateway. Tips are non-refundable. Messages may be
+          moderated by the creator; your tip still reaches them even if a message isn&apos;t shown.
         </p>
-      )}
-      <p className="mt-8 text-center text-xs text-muted">
-        Payments are processed securely by a licensed payment gateway. Tips are non-refundable. Messages may be
-        moderated by the creator; your tip still reaches them even if a message isn&apos;t shown.
-      </p>
-      <Footer />
-    </main>
+        <Footer compact />
+      </main>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatMoney, toMinor } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { tier } from "@/lib/tiers";
 
 export interface TipPageConfig {
   handle: string;
@@ -17,6 +18,7 @@ export interface TipPageConfig {
   allowAnonymous: boolean;
   acceptingTips: boolean;
   turnstileSiteKey: string | null;
+  demoMode: boolean;
 }
 
 type Checkout =
@@ -148,89 +150,112 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
     }
   }
 
+  const previewTier = tier(effective && !tooLow ? effective : config.minAmountMinor);
+
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-line bg-panel p-5">
+    <form onSubmit={submit} className="glass grain relative space-y-6 rounded-[var(--radius-panel)] p-5 sm:p-7">
       <div>
-        <p className="mb-2 text-sm font-medium">Amount</p>
+        <p className="mb-3 text-sm text-muted">Choose an amount</p>
         <div className="grid grid-cols-3 gap-2">
-          {presets.map((p) => (
-            <button
-              type="button"
-              key={p}
-              onClick={() => {
-                setAmountMinor(p);
-                setCustom("");
-              }}
-              className={`rounded-xl border py-3 text-lg font-semibold transition ${
-                !custom && amountMinor === p ? "border-brand bg-brand/15 text-white" : "border-line bg-panel-2 hover:border-muted"
-              }`}
-            >
-              {formatMoney(p)}
-            </button>
-          ))}
+          {presets.map((p) => {
+            const active = !custom && amountMinor === p;
+            return (
+              <button
+                type="button"
+                key={p}
+                onClick={() => {
+                  setAmountMinor(p);
+                  setCustom("");
+                }}
+                className={`rounded-2xl border py-3.5 text-lg font-medium tracking-tight transition duration-200 active:scale-[0.97] ${
+                  active
+                    ? "border-brand/60 bg-brand/[0.12] text-white shadow-[0_0_30px_-8px_rgb(255_122_61/0.6)]"
+                    : "border-line bg-white/[0.03] text-ink/90 hover:border-white/20 hover:bg-white/[0.06]"
+                }`}
+              >
+                {formatMoney(p)}
+              </button>
+            );
+          })}
           <div className="relative col-span-3">
-            <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted">₹</span>
+            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint">₹</span>
             <Input
               inputMode="decimal"
               placeholder="Custom amount"
               value={custom}
               onChange={(e) => setCustom(e.target.value.replace(/[^\d.]/g, ""))}
-              className="pl-7"
+              className="pl-8"
               aria-label="Custom amount in rupees"
             />
           </div>
         </div>
-        {tooLow && <p className="mt-1.5 text-xs text-warn">Minimum is {formatMoney(config.minAmountMinor)}</p>}
+        {tooLow && <p className="mt-2 text-xs text-warn">Minimum is {formatMoney(config.minAmountMinor)}</p>}
       </div>
 
-      <Input
-        placeholder={config.allowAnonymous ? "Your name (optional)" : "Your name"}
-        maxLength={40}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        aria-label="Your name"
-      />
+      <div className="space-y-3">
+        <Input
+          placeholder={config.allowAnonymous ? "Your name (optional)" : "Your name"}
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="Your name"
+        />
+        {config.messageMaxLen > 0 && (
+          <div className="relative">
+            <textarea
+              placeholder="Say something to the stream…"
+              maxLength={config.messageMaxLen}
+              rows={3}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              aria-label="Message"
+              className="w-full resize-none rounded-2xl border border-line bg-white/[0.03] px-4 py-3 text-ink transition outline-none placeholder:text-faint focus:border-white/30 focus:bg-white/[0.05] focus:ring-4 focus:ring-white/[0.04]"
+            />
+            <span className="pointer-events-none absolute right-3 bottom-3 font-mono text-[11px] text-faint">
+              {message.length}/{config.messageMaxLen}
+            </span>
+          </div>
+        )}
+        <Input
+          type="email"
+          placeholder="Email for receipt (optional)"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-label="Email for receipt"
+        />
+      </div>
 
-      {config.messageMaxLen > 0 && (
-        <div>
-          <textarea
-            placeholder="Say something to the stream…"
-            maxLength={config.messageMaxLen}
-            rows={3}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            aria-label="Message"
-            className="w-full resize-none rounded-xl border border-line bg-panel-2 px-3.5 py-2.5 outline-none placeholder:text-muted/60 focus:border-brand"
-          />
-          <p className="text-right text-xs text-muted">
-            {message.length}/{config.messageMaxLen}
+      {/* Live preview: rendered exactly like the on-stream alert */}
+      <div>
+        <p className="mb-2 font-mono text-[11px] tracking-[0.14em] text-faint uppercase">Preview on stream</p>
+        <div
+          className="overflow-hidden rounded-2xl border border-white/10 transition-shadow duration-500"
+          style={{ boxShadow: `0 18px 50px -18px ${previewTier.glow}` }}
+        >
+          <div
+            className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-500"
+            style={{ background: `linear-gradient(100deg, ${previewTier.from}, ${previewTier.to})` }}
+          >
+            <span className="truncate font-bold text-white drop-shadow">{name.trim() || "Anonymous"}</span>
+            <span className="text-lg font-black text-white drop-shadow">{effective && !tooLow ? formatMoney(effective) : "₹—"}</span>
+          </div>
+          <p className="bg-black/70 px-4 py-3 text-sm font-medium break-words text-white/90">
+            {message || <span className="text-white/40">Your message will appear here</span>}
           </p>
         </div>
-      )}
-
-      <Input
-        type="email"
-        placeholder="Email for receipt (optional)"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        aria-label="Email for receipt"
-      />
-
-      {/* Live preview of how it'll look on stream */}
-      <div className="rounded-xl border border-dashed border-line p-3">
-        <p className="mb-1 text-[11px] tracking-wider text-muted uppercase">Preview on stream</p>
-        <p className="font-semibold">
-          {name.trim() || "Anonymous"} <span className="text-brand-2">{effective && !tooLow ? formatMoney(effective) : "₹—"}</span>
-        </p>
-        <p className="text-sm break-words text-muted">{message || "Your message will appear here"}</p>
       </div>
 
       {needsHuman && <div ref={turnstileEl} className="min-h-[65px]" />}
       <ErrorText>{error}</ErrorText>
-      <Button type="submit" disabled={busy || !effective || tooLow || (needsHuman && !humanToken)} className="w-full py-3.5 text-base">
+      <Button
+        type="submit"
+        variant="ember"
+        disabled={busy || !effective || tooLow || (needsHuman && !humanToken)}
+        className="w-full py-4 text-base"
+      >
         {busy ? "Opening payment…" : needsHuman && !humanToken ? "Checking you're human…" : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
       </Button>
-      <p className="text-center text-xs text-muted">UPI · Cards · Netbanking</p>
+      <p className="text-center font-mono text-[11px] tracking-wide text-faint">UPI · CARDS · NETBANKING · SECURED BY RAZORPAY</p>
     </form>
   );
 }
