@@ -339,6 +339,16 @@ body.overlay {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   animation: fx-orbit 10s linear infinite;
 }
+/* Flat variant (dashboard): same lights, no lift/tilt, quieter shadow. */
+.card-fx--flat,
+.card-fx--flat:hover {
+  transform: none;
+}
+.card-fx--flat:hover {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 30px 80px -40px rgb(0 0 0 / 0.8);
+}
 @keyframes fx-orbit {
   to { --fx-angle: 360deg; }
 }

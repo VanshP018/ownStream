@@ -11,10 +11,13 @@ export function GlowCard({
   children,
   className = "",
   as: Tag = "div",
+  tilt = true,
 }: {
   children: ReactNode;
   className?: string;
   as?: ElementType;
+  /** false: keep the glow but don't lift or tilt (for cards holding forms and controls). */
+  tilt?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
 
@@ -24,7 +27,7 @@ export function GlowCard({
     const r = el.getBoundingClientRect();
     const px = (e.clientX - r.left) / r.width;
     const py = (e.clientY - r.top) / r.height;
-    const max = Math.min(5, 1400 / r.width); // degrees: ~5° on small cards, ~1° on full-width panels
+    const max = tilt ? Math.min(5, 1400 / r.width) : 0; // degrees: ~5° on small cards, ~1° on full-width panels
     el.style.setProperty("--mx", `${e.clientX - r.left}px`);
     el.style.setProperty("--my", `${e.clientY - r.top}px`);
     el.style.setProperty("--ry", `${((px - 0.5) * 2 * max).toFixed(2)}deg`);
@@ -38,7 +41,7 @@ export function GlowCard({
   };
 
   return (
-    <Tag ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} className={`card-fx ${className}`}>
+    <Tag ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} className={`card-fx ${tilt ? "" : "card-fx--flat"} ${className}`}>
       <span aria-hidden className="card-fx-light" />
       <span aria-hidden className="card-fx-ring" />
       {children}
