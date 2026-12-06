@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { DashboardLoading, DashboardShell, PageBody, PageHeader } from "@/components/dashboard-shell";
+import { IconDownload } from "@/components/icons";
+import { downloadQrPng, StyledQr } from "@/components/styled-qr";
 import { Card, CopyField, Input } from "@/components/ui";
 
 type SourceStat = { source: string; count: number; grossMinor: number };
@@ -104,6 +106,7 @@ export default function Channels() {
           </Card>
 
           <div className="space-y-6">
+            <QrCard url={base} handle={me.creator.handle ?? "creator"} />
             <Card title="Add a channel" subtitle="A second channel, a Discord server, your bio…">
               <div className="space-y-3">
                 <Input placeholder="e.g. clips, telegram, 2nd-channel" value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={40} />
@@ -160,5 +163,24 @@ function SourceRow({ label, s, mono = false }: { label: string; s: SourceStat; m
         {formatMoney(s.grossMinor)} · {s.count}
       </span>
     </li>
+  );
+}
+
+/** Your main tip link as a styled, scannable QR (for stream overlays, posters, bios). */
+function QrCard({ url, handle }: { url: string; handle: string }) {
+  const svg = useRef<SVGSVGElement>(null);
+  return (
+    <Card title="Your QR & link">
+      <div className="space-y-3">
+        <StyledQr ref={svg} value={url} className="mx-auto h-40 w-40" />
+        <CopyField value={url} />
+        <button
+          onClick={() => svg.current && void downloadQrPng(svg.current, `ownstream-${handle}-qr.png`)}
+          className="flex w-full items-center justify-center gap-2 py-1 text-xs text-muted transition hover:text-ink"
+        >
+          <IconDownload className="h-3.5 w-3.5" /> Download PNG
+        </button>
+      </div>
+    </Card>
   );
 }
