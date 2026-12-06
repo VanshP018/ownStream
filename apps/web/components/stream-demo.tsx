@@ -37,7 +37,7 @@ export function StreamDemo() {
   return (
     <div className="relative">
       {/* "Video" frame */}
-      <div className="glass relative aspect-video overflow-hidden rounded-[1.5rem]">
+      <div className="theme-dark glass relative aspect-video overflow-hidden rounded-[1.5rem] bg-bg">
         <div
           className="aurora opacity-70"
           style={{
@@ -97,7 +97,7 @@ export function StreamDemo() {
             {["₹50", "₹100", "₹500"].map((a, n) => (
               <span
                 key={a}
-                className={`rounded-lg border py-1.5 text-center text-[11px] font-semibold ${n === 2 ? "border-brand/60 bg-brand/15 text-white" : "border-line text-muted"}`}
+                className={`rounded-lg border py-1.5 text-center text-[11px] font-semibold ${n === 2 ? "border-brand bg-brand text-white" : "border-line text-muted"}`}
               >
                 {a}
               </span>

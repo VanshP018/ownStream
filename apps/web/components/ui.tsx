@@ -7,8 +7,7 @@ type Variant = "primary" | "ghost" | "danger" | "ok" | "ember";
 const variants: Record<Variant, string> = {
   // Light pill on a dark canvas: the main call to action.
   primary: "bg-ink text-black hover:bg-white shadow-[0_8px_30px_-8px_rgb(255_255_255/0.35)] btn-sheen",
-  ember:
-    "bg-gradient-to-b from-brand-2 to-brand text-black hover:brightness-110 shadow-[0_10px_30px_-10px_rgb(255_122_61/0.7)] btn-sheen",
+  ember: "bg-brand text-white hover:brightness-110 shadow-[0_10px_30px_-10px_rgb(255_122_61/0.7)] btn-sheen",
   ghost: "bg-white/[0.04] text-ink border border-line-strong hover:bg-white/[0.08] hover:border-white/25",
   danger: "bg-red-500/15 text-red-200 border border-red-400/25 hover:bg-red-500/25",
   ok: "bg-ok/15 text-ok border border-ok/30 hover:bg-ok/25",
@@ -107,7 +106,7 @@ export function CopyField({ value, secret = false }: { value: string; secret?: b
   return (
     <div className="flex items-center gap-2">
       <code
-        className={`min-w-0 flex-1 truncate rounded-xl border border-line bg-black/40 px-3 py-2.5 font-mono text-xs text-muted transition ${revealed ? "" : "select-none blur-[5px]"}`}
+        className={`min-w-0 flex-1 truncate rounded-xl border border-line bg-panel-2 px-3 py-2.5 font-mono text-xs text-muted transition ${revealed ? "" : "select-none blur-[5px]"}`}
       >
         {value}
       </code>

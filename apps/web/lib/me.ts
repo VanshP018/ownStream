@@ -7,7 +7,14 @@ import { api, ApiError } from "./api";
 
 export interface Me {
   creator: { id: string; email: string; handle: string | null; displayName: string; bio: string };
-  tipPage: { minAmountMinor: number; presetAmountsMinor: number[]; messageMaxLen: number; allowAnonymous: boolean };
+  tipPage: {
+    minAmountMinor: number;
+    presetAmountsMinor: number[];
+    messageMaxLen: number;
+    allowAnonymous: boolean;
+    mediaEnabled: boolean;
+    mediaMinAmountMinor: number;
+  };
   alerts: AlertSettings;
   moderation: ModerationSettings;
   payout: {

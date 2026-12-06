@@ -20,6 +20,23 @@
   --radius-panel: 1.75rem;
 }
 
+/* A dark island inside the light site (e.g. the mock live-stream frame on the homepage). */
+.theme-dark {
+  --color-bg: #060606;
+  --color-panel: #0d0d0f;
+  --color-panel-2: #151518;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-ink: #f4f4f5;
+  --color-muted: #8e8e98;
+  --color-faint: #5c5c66;
+  color: var(--color-ink);
+}
+.theme-dark.glass {
+  background: var(--color-panel);
+  border-color: var(--color-line);
+}
+
 html,
 body {
   background: var(--color-bg);
@@ -41,10 +58,11 @@ body.overlay {
 }
 
 /* ───────────────────────── Typography ───────────────────────── */
+/* Headings: heavy, tight, solid white (with one accent word via .ember-text). */
 .display {
-  font-weight: 300;
-  letter-spacing: -0.035em;
-  line-height: 1.02;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
 }
 .display-dim {
   color: var(--color-muted);
@@ -425,4 +443,95 @@ body.overlay {
 .legal-prose strong {
   color: var(--color-ink);
   font-weight: 500;
+}
+
+/* ── Homepage: flow diagram (components/home-blocks.tsx) ── */
+/* Ripples spreading out from the centre logo. */
+.ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 3.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  opacity: 0;
+}
+@keyframes ripple {
+  0% { transform: scale(1); opacity: 0.4; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+/* Smaller ripple around each app logo. */
+.ripple-sm {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple-sm 3.2s ease-out infinite;
+  opacity: 0;
+}
+@keyframes ripple-sm {
+  0% { transform: scale(1); opacity: 0.5; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+/* Faint halos around the app logos breathe slowly. */
+.halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: halo 4.8s ease-in-out infinite;
+}
+@keyframes halo {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ripple, .ripple-sm, .halo { animation: none; }
+  .flow-dot { display: none; }
+}
+
+/* ── Homepage tip-page mock (components/tip-page-mock.tsx) ── */
+.mock-progress {
+  width: 30%;
+  animation: mock-progress 4s ease-in-out infinite;
+}
+@keyframes mock-progress {
+  0% { width: 0%; }
+  70%, 100% { width: 100%; }
+}
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+@keyframes eq {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mock-progress { animation: none; width: 70%; }
+  .eq-bar { animation: none; }
+}
+
+/* ── Homepage live demo feed (components/live-demo.tsx) ── */
+.event-in {
+  animation: event-in 500ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes event-in {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-in { animation: none; }
+}
+
+/* ── Tip stickers & GIFs (components/media.tsx): looping animations for "GIF" items ── */
+.media-anim { transform-box: view-box; transform-origin: 60px 58px; }
+.media-bounce { animation: media-bounce 0.9s cubic-bezier(0.3, 0, 0.4, 1) infinite; }
+.media-shake { animation: media-shake 0.45s ease-in-out infinite; }
+.media-wiggle { animation: media-wiggle 1.1s ease-in-out infinite; }
+.media-pulse { animation: media-pulse 0.8s ease-in-out infinite; }
+.media-spin { animation: media-spin 1.6s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
+.media-flicker { animation: media-flicker 0.6s steps(2) infinite, media-pulse 1.2s ease-in-out infinite; }
+@keyframes media-bounce { 0%, 100% { transform: translateY(0) scale(1, 1); } 40% { transform: translateY(-12px) scale(0.96, 1.05); } 70% { transform: translateY(0) scale(1.05, 0.95); } }
+@keyframes media-shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes media-wiggle { 0%, 100% { transform: rotate(-7deg) translateX(-2px); } 50% { transform: rotate(7deg) translateX(2px); } }
+@keyframes media-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes media-spin { 0% { transform: rotate(0); } 60%, 100% { transform: rotate(360deg); } }
+@keyframes media-flicker { 0% { opacity: 1; } 50% { opacity: 0.85; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Viewers' devices only; OBS browser sources don't set this, so GIFs still animate on stream. */
+  .media-anim { animation: none; }
 }
