@@ -8,7 +8,7 @@ export async function legalInfo() {
   await connection();
   return {
     entity: process.env.LEGAL_ENTITY_NAME || "OwnStream",
-    email: process.env.SUPPORT_EMAIL || null,
+    email: process.env.SUPPORT_EMAIL || "support@ownstream.in",
     phone: process.env.SUPPORT_PHONE || null,
     address: process.env.LEGAL_ADDRESS || null,
     grievanceOfficer: process.env.GRIEVANCE_OFFICER || null,
