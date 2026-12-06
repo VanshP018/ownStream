@@ -13,7 +13,8 @@ export function createPaymentProvider(config: Config): PaymentProvider {
   }
   return new MockProvider({
     webhookSecret: config.mockWebhookSecret,
-    apiUrl: config.apiUrl,
+    // Deliver simulated webhooks over loopback: same code path, no DNS/TLS hairpin through the proxy.
+    apiUrl: `http://127.0.0.1:${config.port}`,
     webUrl: config.webUrl,
   });
 }

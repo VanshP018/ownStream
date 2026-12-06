@@ -30,6 +30,7 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
       acceptingTips: row.payout?.status === "active" && row.payout.provider === ctx.provider.name,
       // Served at runtime so the web image doesn't need a per-environment build.
       turnstileSiteKey: ctx.config.turnstile?.siteKey ?? null,
+      demoMode: ctx.config.demoMode || ctx.provider.name === "mock",
     };
   });
 
