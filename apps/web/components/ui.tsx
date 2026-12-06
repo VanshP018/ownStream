@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { GlowCard } from "./glow-card";
 
 type Variant = "primary" | "ghost" | "danger" | "ok" | "ember";
 
@@ -47,39 +46,33 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
+/** Plain dashboard card: quiet glass panel with an optional title row. */
 export function Card({
   title,
   subtitle,
   action,
   children,
   className = "",
-  icon,
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
-  icon?: ReactNode;
 }) {
   return (
-    <GlowCard tilt={false} as="section" className={`glass rounded-[1.5rem] p-5 sm:p-6 ${className}`}>
+    <section className={`rounded-2xl border border-line bg-panel/70 p-5 sm:p-6 ${className}`}>
       {(title || action) && (
-        <div className="mb-5 flex items-start justify-between gap-3">
-          {title && (
-            <div className="flex min-w-0 items-center gap-3">
-              {icon && <span className="icon-tile h-9 w-9 shrink-0 rounded-[0.7rem] text-ink">{icon}</span>}
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-medium tracking-tight text-ink">{title}</h2>
-                {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
-              </div>
-            </div>
-          )}
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {title && <h2 className="text-sm font-medium text-ink">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+          </div>
           {action}
         </div>
       )}
       {children}
-    </GlowCard>
+    </section>
   );
 }
 

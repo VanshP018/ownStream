@@ -76,3 +76,58 @@ export const IconDownload = ({ className }: P) => (
     <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
   </svg>
 );
+export const IconHome = ({ className }: P) => (
+  <svg {...base(className)}>
+    <rect x="4" y="4" width="7" height="7" rx="1.6" />
+    <rect x="13" y="4" width="7" height="4.5" rx="1.6" />
+    <rect x="13" y="10.5" width="7" height="9.5" rx="1.6" />
+    <rect x="4" y="13" width="7" height="7" rx="1.6" />
+  </svg>
+);
+export const IconSettings = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </svg>
+);
+export const IconChannels = ({ className }: P) => (
+  <svg {...base(className)}>
+    <circle cx="6" cy="12" r="2.2" />
+    <circle cx="18" cy="6" r="2.2" />
+    <circle cx="18" cy="18" r="2.2" />
+    <path d="m8 11 7.9-4M8 13l7.9 4" />
+  </svg>
+);
+export const IconPlug = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0Z" />
+    <path d="M12 16v4.5" />
+  </svg>
+);
+export const IconLogout = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M14 4.5H7A1.5 1.5 0 0 0 5.5 6v12A1.5 1.5 0 0 0 7 19.5h7" />
+    <path d="M10.5 12H20M16.5 8.5 20 12l-3.5 3.5" />
+  </svg>
+);
+export const IconMenu = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M4 7h16M4 12h16M4 17h10" />
+  </svg>
+);
+export const IconClose = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
+export const IconPlus = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+export const IconCheck = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </svg>
+);
