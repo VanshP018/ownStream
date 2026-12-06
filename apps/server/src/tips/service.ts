@@ -76,6 +76,8 @@ export class TipService {
         currency: "INR",
         creatorShareMinor: creatorMinor,
         payoutAccountId: payout.providerAccountId,
+        // The creator share waits on hold at the gateway until the creator withdraws (Payouts page).
+        holdTransfer: true,
         description: `Tip for ${creator.displayName || creator.handle}`,
         supporterName,
         supporterEmail: input.email || null,
@@ -97,6 +99,7 @@ export class TipService {
       supporterEmail: input.email || null,
       source: input.source ?? null,
       status: "pending_payment",
+      settlement: "held",
       gateway: this.provider.name,
       gatewayOrderId: order.orderId,
     });
@@ -147,6 +150,9 @@ export class TipService {
     });
 
     if (result.outcome === "paid") {
+      // Remember which gateway transfer carries the creator share (needed to release it on withdrawal).
+      // Best effort: a withdrawal looks it up again if this fails.
+      void this.attachTransferId(result.tipId!, evt.paymentId).catch(() => {});
       this.bus.emit("tip.changed", { creatorId: result.creatorId, tipId: result.tipId!, status: result.status });
       if (result.status === "queued") this.bus.emit("queue.changed", { creatorId: result.creatorId });
     }
@@ -258,6 +264,12 @@ export class TipService {
   }
 
   // ───────────────────────── helpers ─────────────────────────
+
+  async attachTransferId(tipId: string, paymentId: string): Promise<string | null> {
+    const transferId = await this.provider.fetchPaymentTransferId(paymentId);
+    if (transferId) await this.db.update(tips).set({ gatewayTransferId: transferId }).where(eq(tips.id, tipId));
+    return transferId;
+  }
 
   private async lockByOrder(tx: Tx, orderId: string): Promise<Tip | undefined> {
     const [t] = await tx.select().from(tips).where(eq(tips.gatewayOrderId, orderId)).for("update");

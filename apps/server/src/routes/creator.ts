@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   alertSettingsSchema,
+  bankDetailsSchema,
   handleSchema,
   moderationSettingsSchema,
   requestCodeSchema,
@@ -10,6 +11,7 @@ import {
   TIP_STATUSES,
   verifyCodeSchema,
 } from "@ownstream/shared";
+import { creatorAnalytics } from "../analytics/service";
 import type { AppContext } from "../app";
 import { newOverlayToken, SESSION_COOKIE, TooManyCodesError } from "../auth/auth";
 import {
@@ -85,7 +87,13 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
       alerts,
       moderation: mod,
       payout: payout
-        ? { provider: payout.provider, status: payout.status, accountId: payout.providerAccountId }
+        ? {
+            provider: payout.provider,
+            status: payout.status,
+            accountId: payout.providerAccountId,
+            bankLast4: payout.bankLast4,
+            bankStatus: payout.bankStatus,
+          }
         : null,
       paymentProvider: ctx.provider.name,
       platformFeeBps: ctx.config.platformFeeBps,
@@ -142,12 +150,13 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   // ── tips ──
-  app.get<{ Querystring: { status?: string; limit?: string; before?: string } }>("/api/me/tips", async (req) => {
+  app.get<{ Querystring: { status?: string; limit?: string; before?: string; from?: string } }>("/api/me/tips", async (req) => {
     const statuses = (req.query.status ?? "")
       .split(",")
       .filter((s): s is (typeof TIP_STATUSES)[number] => (TIP_STATUSES as readonly string[]).includes(s));
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     const before = req.query.before ? new Date(req.query.before) : null;
+    const from = req.query.from ? new Date(req.query.from) : null;
     const rows = await db
       .select()
       .from(tips)
@@ -156,6 +165,7 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
           eq(tips.creatorId, req.creator.id),
           statuses.length ? inArray(tips.status, statuses) : inArray(tips.status, [...PAID_STATUSES, "refunded", "disputed"]),
           before && !isNaN(before.getTime()) ? lt(tips.createdAt, before) : undefined,
+          from && !isNaN(from.getTime()) ? gte(tips.createdAt, from) : undefined,
         ),
       )
       .orderBy(desc(tips.createdAt))
@@ -208,6 +218,26 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
         .where(and(eq(tips.creatorId, req.creator.id), eq(tips.status, "held"))),
     ]);
     return { today, allTime, heldCount: held?.count ?? 0 };
+  });
+
+  // Money collected in a date range (viewer's time zone), with the previous period for comparison.
+  app.get<{ Querystring: { from?: string; to?: string; tz?: string } }>("/api/me/analytics", async (req, reply) => {
+    const from = new Date(req.query.from ?? "");
+    const to = new Date(req.query.to ?? "");
+    if (isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from) {
+      return reply.code(400).send({ error: "Pick a valid date range" });
+    }
+    if (to.getTime() - from.getTime() > 5 * 366 * 86_400_000) return reply.code(400).send({ error: "Pick a range of 5 years or less" });
+    // Only accept real IANA zone names; anything else falls back to the server's configured zone.
+    const tz = req.query.tz && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(req.query.tz) ? req.query.tz : ctx.config.timezone;
+    try {
+      return await creatorAnalytics(db, req.creator.id, from, to, tz);
+    } catch (err) {
+      if (tz !== ctx.config.timezone && /time zone/i.test((err as Error).message)) {
+        return creatorAnalytics(db, req.creator.id, from, to, ctx.config.timezone);
+      }
+      throw err;
+    }
   });
 
   // Paid tips grouped by where they came from (the tip link's ?src=, e.g. yt / twitch). No source = "direct".
@@ -267,6 +297,21 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   // ── payouts ──
+  // ── Payouts: settlement bank + withdrawals (Razorpay Route; funds are held by the gateway) ──
+  app.get("/api/me/payouts", async (req) => ctx.payouts.summary(req.creator.id));
+
+  app.put("/api/me/payouts/bank", { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } }, async (req, reply) => {
+    const body = bankDetailsSchema.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Check your bank details" });
+    await ctx.payouts.setBank(req.creator.id, body.data);
+    return ctx.payouts.summary(req.creator.id);
+  });
+
+  app.post("/api/me/payouts/withdraw", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req) => {
+    const withdrawal = await ctx.payouts.withdraw(req.creator.id);
+    return { withdrawal, summary: await ctx.payouts.summary(req.creator.id) };
+  });
+
   app.post("/api/me/payouts/onboard", async (req, reply) => {
     if (!req.creator.handle) return reply.code(400).send({ error: "Pick a handle first" });
     let accountId: string | null = null;

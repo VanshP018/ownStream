@@ -23,6 +23,7 @@ const TEST_DB = (process.env.DATABASE_URL ?? "postgres://ownstream:ownstream@loc
 
 process.env.DATABASE_URL = TEST_DB;
 process.env.PAYMENT_PROVIDER = "mock";
+process.env.PLATFORM_FEE_BPS = "500"; // 5% gateway + platform charges
 process.env.API_URL = API;
 process.env.PORT = String(PORT);
 
@@ -360,12 +361,106 @@ await step("production hardening: CSRF origin check, bot check, per-email code l
   assert.equal((await page.json()).turnstileSiteKey, null);
 });
 
-await step("dashboard stats add up (gross & 3% platform fee)", async () => {
+await step("dashboard stats add up (gross & 5% charges)", async () => {
   const s = await api("GET", "/api/me/stats");
   // shown: 100 + 100(approved) + 200(reconciled) + 100 + 100 + 100 + 100 + 100(crash) = ₹900
   assert.equal(s.allTime.count, 8);
   assert.equal(s.allTime.grossMinor, 90000);
-  assert.equal(s.allTime.feeMinor, 2700);
+  assert.equal(s.allTime.feeMinor, 4500);
+});
+
+await step("analytics: range totals match stats; every hour bucketed; previous period compared", async () => {
+  const from = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const to = new Date(Date.now() + 3600_000).toISOString();
+  const q = (tz: string) => `/api/me/analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&tz=${encodeURIComponent(tz)}`;
+  const a = await api("GET", q("Asia/Kolkata"));
+  assert.equal(a.granularity, "hour");
+  assert.deepEqual(a.totals, { count: 8, grossMinor: 90000, feeMinor: 4500, netMinor: 85500 });
+  assert.equal(a.previous.count, 0);
+  assert.ok(a.series.length >= 25 && a.series.length <= 27, `buckets ${a.series.length}`);
+  assert.equal(a.series.reduce((n: number, s: any) => n + s.grossMinor, 0), 90000);
+  assert.ok(a.bySource.length >= 1);
+  // Unknown time zone falls back to the server's; bad ranges are refused.
+  assert.equal((await api("GET", q("Mars/Phobos"))).totals.count, 8);
+  await api("GET", `/api/me/analytics?from=${to}&to=${from}`, undefined, 400);
+});
+
+await step("payouts: withdrawing needs a verified bank account; bank details are validated", async () => {
+  const w = await api("POST", "/api/me/payouts/withdraw", undefined, 409);
+  assert.match(w.error, /bank account/);
+  const good = { beneficiaryName: "Test Creator", accountNumber: "50100123454821", ifsc: "HDFC0001234", pan: "ABCPE1234F" };
+  await api("PUT", "/api/me/payouts/bank", { ...good, ifsc: "HDFC1234" }, 400);
+  await api("PUT", "/api/me/payouts/bank", { ...good, pan: "ABCDE1234F" }, 400); // company PAN, not personal
+  await api("PUT", "/api/me/payouts/bank", { ...good, accountNumber: "12ab" }, 400);
+  const s = await api("PUT", "/api/me/payouts/bank", good);
+  assert.equal(s.bank.last4, "4821");
+  assert.equal(s.bank.ifsc, "HDFC0001234");
+  // Only the last 4 digits are stored on our side; the full number went to the gateway.
+  const [row] = await ctx.db.execute<Record<string, unknown>>(`select * from payout_accounts` as any);
+  assert.ok(!JSON.stringify(row).includes("50100123454821"));
+});
+
+await step("payouts: available balance = creator share of every paid tip (held at the gateway)", async () => {
+  const s = await api("GET", "/api/me/payouts");
+  // 8 paid tips, ₹900 gross, 5% charges (₹45) → ₹855 to the creator
+  assert.equal(s.availableTips, 8);
+  assert.equal(s.availableMinor, 85500);
+  // gross − fee = what the creator gets
+  assert.equal(s.availableGrossMinor, 90000);
+  assert.equal(s.availableFeeMinor, 4500);
+  assert.equal(s.availableGrossMinor - s.availableFeeMinor, s.availableMinor);
+  assert.equal(s.paidOutMinor, 0);
+});
+
+await step("payouts: two withdraw clicks at once → exactly one withdrawal, nothing paid twice", async () => {
+  const hit = () => fetch(`${API}/api/me/payouts/withdraw`, { method: "POST", headers: { cookie } });
+  const [a, b] = await Promise.all([hit(), hit()]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  const ok = (await (a.status === 200 ? a : b).json()) as any;
+  assert.equal(ok.withdrawal.amountMinor, 85500);
+  assert.equal(ok.withdrawal.tipCount, 8);
+  assert.equal(ok.withdrawal.status, "paid"); // mock gateway settles on release
+  assert.equal(ok.summary.availableMinor, 0);
+  assert.equal(ok.summary.paidOutMinor, 85500);
+  const [wc] = await ctx.db.execute<{ n: number }>(`select count(*)::int as n from withdrawals` as any);
+  assert.equal(wc?.n, 1);
+  const [hc] = await ctx.db.execute<{ held: number }>(
+    `select count(*)::int as held from tips where settlement = 'held' and status in ('paid','held','queued','shown','skipped','rejected')` as any,
+  );
+  assert.equal(hc?.held, 0);
+});
+
+await step("payouts: nothing left → withdraw refused; a new tip becomes available", async () => {
+  const none = await api("POST", "/api/me/payouts/withdraw", undefined, 409);
+  assert.match(none.error, /Nothing to withdraw/);
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 50000, name: "Aman" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  await sleep(300);
+  const s = await api("GET", "/api/me/payouts");
+  assert.equal(s.availableMinor, 47500); // ₹500 − 5%
+  assert.equal(s.availableTips, 1);
+});
+
+await step("payouts: refunded tips are never withdrawable", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 20000, name: "Refundme" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  await sleep(300);
+  assert.equal((await api("GET", "/api/me/payouts")).availableMinor, 47500 + 19000);
+  const [row] = await ctx.db.execute<{ pid: string }>(`select gateway_payment_id as pid from tips where id = '${t.tipId}'` as any);
+  await ctx.tips.handleRefund(row!.pid, "webhook");
+  assert.equal((await api("GET", "/api/me/payouts")).availableMinor, 47500);
+});
+
+await step("payouts: changing the bank keeps the same linked account", async () => {
+  const before = (await api("GET", "/api/me")).payout.accountId;
+  const s = await api("PUT", "/api/me/payouts/bank", {
+    beneficiaryName: "Test Creator",
+    accountNumber: "000111222333",
+    ifsc: "ICIC0004321",
+    pan: "ABCPE1234F",
+  });
+  assert.equal(s.bank.last4, "2333");
+  assert.equal((await api("GET", "/api/me")).payout.accountId, before);
 });
 
 await app.close();
