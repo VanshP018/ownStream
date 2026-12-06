@@ -10,7 +10,13 @@ export interface Me {
   tipPage: { minAmountMinor: number; presetAmountsMinor: number[]; messageMaxLen: number; allowAnonymous: boolean };
   alerts: AlertSettings;
   moderation: ModerationSettings;
-  payout: { provider: string; status: "pending" | "active" | "suspended"; accountId: string | null } | null;
+  payout: {
+    provider: string;
+    status: "pending" | "active" | "suspended";
+    accountId: string | null;
+    bankLast4: string | null;
+    bankStatus: "pending" | "verified" | "failed" | null;
+  } | null;
   paymentProvider: "mock" | "razorpay";
   platformFeeBps: number;
   urls: { tipPage: string; alertsOverlay: string; widgetOverlay: string } | null;

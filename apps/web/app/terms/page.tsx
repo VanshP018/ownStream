@@ -32,8 +32,8 @@ export default async function Terms() {
       <ul>
         <li>You must complete the payment aggregator&apos;s KYC and provide accurate payout details.</li>
         <li>
-          A platform fee (shown in your dashboard) is deducted from each tip, in addition to payment-processing charges. You are
-          responsible for taxes on the income you receive.
+          A single charge covering payment-gateway and platform costs (shown in your dashboard) is deducted from each tip. You
+          are responsible for taxes on the income you receive.
         </li>
         <li>You are responsible for what you display on your stream and must comply with the rules of the platforms you stream on.</li>
         <li>Keep your overlay URLs secret; anyone with them can view your alerts.</li>

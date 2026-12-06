@@ -6,12 +6,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/me";
 import { GUIDES } from "@/lib/guides";
-import { IconChannels, IconClose, IconHome, IconLogout, IconMenu, IconPlug, IconSettings } from "./icons";
+import { IconChannels, IconClose, IconHome, IconLogout, IconMenu, IconPlug, IconSettings, IconWallet } from "./icons";
 import { Logo } from "./logo";
 import { Backdrop } from "./shell";
 
 const MAIN_NAV = [
   { href: "/dashboard", label: "Dashboard", icon: IconHome },
+  { href: "/dashboard/payouts", label: "Payouts", icon: IconWallet },
   { href: "/dashboard/channels", label: "Channels", icon: IconChannels },
 ];
 const BOTTOM_NAV = [{ href: "/dashboard/settings", label: "Settings", icon: IconSettings }];

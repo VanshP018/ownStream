@@ -10,7 +10,7 @@ import { ArrowBubble } from "@/components/ui";
 const PLATFORMS = ["YouTube Live", "Twitch", "Instagram Live", "Kick", "Facebook Live", "Loco", "Rooter", "Discord Stage", "IRL streams"];
 
 const FEATURES = [
-  ["One simple fee", "3% to us, plus the payment gateway's standard ~2%. Nothing else."],
+  ["One simple charge", "5% covers payment gateway and platform charges. Nothing else."],
   ["Paid out in two days", "Straight to your bank via Razorpay Route. We never hold your money."],
   ["Alerts only for real money", "Fired by the gateway's signed confirmation. Screenshots can't fake one."],
   ["Moderation that speaks Hinglish", "Abuse, links and phone numbers are masked or held for your approval."],
@@ -160,7 +160,7 @@ export default function Home() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {[
-                    ["Platform cut", "~30%", "3% fee, ~95% to you"],
+                    ["Platform cut", "~30%", "5% all-in, 95% to you"],
                     ["Payout", "Monthly, with thresholds", "T+2 to your bank"],
                     ["Works on", "One platform", "Every platform at once"],
                     ["Moderation", "Basic", "Hinglish-aware + approve queue"],
