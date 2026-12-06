@@ -12,7 +12,8 @@
     "build": "node build.mjs",
     "start:dev": "tsx --env-file-if-exists=../../.env src/index.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file-if-exists=../../.env scripts/migrate.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../.env scripts/migrate.ts",
+    "check:env": "tsx scripts/check-env.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
