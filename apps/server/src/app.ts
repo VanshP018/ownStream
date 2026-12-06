@@ -17,6 +17,7 @@ import { authRoutes, creatorRoutes } from "./routes/creator";
 import { devRoutes } from "./routes/dev";
 import { publicRoutes } from "./routes/public";
 import { webhookRoutes } from "./routes/webhooks";
+import { PayoutError, PayoutService } from "./payouts/service";
 import { TipError, TipService } from "./tips/service";
 
 export interface AppContext {
@@ -26,6 +27,7 @@ export interface AppContext {
   provider: PaymentProvider;
   bus: Bus;
   tips: TipService;
+  payouts: PayoutService;
   auth: AuthService;
   realtime: RealtimeGateway;
   verifyHuman: VerifyHuman;
@@ -71,6 +73,7 @@ export async function buildApp(
   const provider = createPaymentProvider(config);
   const bus = new Bus();
   const tips = new TipService(db, provider, bus, config.platformFeeBps);
+  const payouts = new PayoutService(db, provider);
   const auth = new AuthService(db, {
     isProd: config.isProd,
     exposeCode: config.email.provider === "log",
@@ -84,6 +87,7 @@ export async function buildApp(
     provider,
     bus,
     tips,
+    payouts,
     auth,
     realtime,
     verifyHuman: opts.verifyHuman ?? createTurnstileVerifier(config.turnstile?.secretKey ?? null),
@@ -126,10 +130,10 @@ export async function buildApp(
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof TipError) {
+    if (err instanceof TipError || err instanceof PayoutError) {
       if (err.statusCode >= 500) {
         req.log.error({ err }, err.message);
-        reportError(err.cause ?? err, { route: req.routeOptions.url, reqId: req.id });
+        reportError((err as Error).cause ?? err, { route: req.routeOptions.url, reqId: req.id });
       }
       return reply.code(err.statusCode).send({ error: err.message });
     }
@@ -196,6 +200,8 @@ export async function buildApp(
       }),
     );
     every(60 * 60_000, LOCKS.cleanup, "cleanup", () => auth.purgeExpired());
+    // Mark withdrawals paid once the gateway has settled them to the creator's bank.
+    every(5 * 60_000, LOCKS.payouts, "payouts", () => payouts.refreshAll());
   }
 
   app.addHook("onClose", async () => {

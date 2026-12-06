@@ -25,7 +25,7 @@ const EnvSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   TIMEZONE: z.string().default("Asia/Kolkata"),
 
-  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(300),
+  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(500),
 
   PAYMENT_PROVIDER: z.enum(["mock", "razorpay"]).default("mock"),
   MOCK_WEBHOOK_SECRET: z.string().default("dev-mock-webhook-secret"),
