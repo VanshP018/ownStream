@@ -15,6 +15,13 @@
       "when": 1796550960251,
       "tag": "0001_natural_exodus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796564048414,
+      "tag": "0002_orange_falcon",
+      "breakpoints": true
     }
   ]
 }

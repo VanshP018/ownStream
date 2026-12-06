@@ -76,6 +76,9 @@ export const tipPages = pgTable("tip_pages", {
   currency: text("currency").notNull().default("INR"),
   messageMaxLen: integer("message_max_len").notNull().default(200),
   allowAnonymous: boolean("allow_anonymous").notNull().default(true),
+  // Built-in stickers / GIFs on tips (catalog in @ownstream/shared media.ts).
+  mediaEnabled: boolean("media_enabled").notNull().default(true),
+  mediaMinAmountMinor: integer("media_min_amount_minor").notNull().default(0),
 });
 
 export const alertSettings = pgTable("alert_settings", {
@@ -123,6 +126,8 @@ export const tips = pgTable(
     rawMessage: text("raw_message").notNull(),
     // Message after link stripping etc. This is what the overlay shows.
     message: text("message").notNull(),
+    // Built-in sticker or GIF id the viewer attached (null = none).
+    media: text("media"),
     supporterEmail: text("supporter_email"),
     source: text("source"),
     status: tipStatus("status").notNull().default("pending_payment"),
