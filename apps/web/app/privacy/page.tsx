@@ -1,53 +1,68 @@
 import type { Metadata } from "next";
-import { ContactLine, LegalPage } from "@/components/legal-page";
+import { Clause, LegalPage, SupportEmail } from "@/components/legal-page";
 import { legalInfo } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Privacy Policy · OwnStream" };
+export const metadata: Metadata = { title: "Privacy Policy · ownStream" };
 
 export default async function Privacy() {
   const l = await legalInfo();
   return (
-    <LegalPage title="Privacy Policy" updated={l.updated}>
-      <p>This policy explains what {l.entity} collects when you use OwnStream and why.</p>
-      <h2>What we collect</h2>
-      <ul>
-        <li>
-          <b>Supporters:</b> the name and message you enter (shown on the creator&apos;s stream), the amount, an optional email for
-          your receipt, and technical data such as IP address for fraud prevention. We do <b>not</b> receive or store your card,
-          UPI or bank details; those are handled by our payment partner Razorpay.
-        </li>
-        <li>
-          <b>Creators:</b> email address, channel name and handle, settings, payout account reference from Razorpay, and tip
-          history.
-        </li>
-      </ul>
-      <h2>How we use it</h2>
-      <ul>
-        <li>To process and confirm tips, display messages on stream, and show creators their tip history.</li>
-        <li>To prevent fraud and abuse (rate limiting, bot checks via Cloudflare Turnstile, moderation).</li>
-        <li>To meet legal, tax and accounting obligations, and to resolve disputes and chargebacks.</li>
-      </ul>
-      <h2>Sharing</h2>
-      <p>
-        Your name and message are shown publicly on the creator&apos;s live stream. The creator sees your tip details. We share data
-        with service providers only as needed: Razorpay (payments), Cloudflare (bot protection), our email provider (login codes),
-        hosting and error monitoring. We do not sell personal data.
-      </p>
-      <h2>Retention</h2>
-      <p>
-        Transaction records are kept as long as required by law (generally up to 8 years for financial records in India). Login
-        codes and expired sessions are deleted automatically.
-      </p>
-      <h2>Your rights</h2>
-      <p>
-        You can ask us to access, correct or delete your personal data, subject to legal retention requirements, by writing to{" "}
-        <ContactLine email={l.email} />.
-      </p>
+    <LegalPage
+      slug="privacy"
+      title="Privacy Policy"
+      updated={l.updated}
+      email={l.email}
+      intro={<p>This policy explains what {l.entity} collects when you use ownStream and why.</p>}
+      summary={[
+        "We never receive your card, UPI or bank details. Razorpay handles those.",
+        "The name and message you send with a tip are shown publicly on the creator's stream.",
+        "We don't sell personal data, and share it only with the providers that run the service.",
+        "You can ask us to access, correct or delete your data at any time.",
+      ]}
+    >
+      <Clause n={1} title="What we collect">
+        <ul>
+          <li>
+            <b>Supporters:</b> the name and message you enter (shown on the creator&apos;s stream), the amount, an optional email for
+            your receipt, and technical data such as IP address for fraud prevention. We do <b>not</b> receive or store your card,
+            UPI or bank details; those are handled by our payment partner Razorpay.
+          </li>
+          <li>
+            <b>Creators:</b> email address, channel name and handle, settings, payout account reference from Razorpay, the last 4
+            digits of your payout bank account, and tip history.
+          </li>
+        </ul>
+      </Clause>
+      <Clause n={2} title="How we use it">
+        <ul>
+          <li>To process and confirm tips, display messages on stream, and show creators their tip history.</li>
+          <li>To prevent fraud and abuse (rate limiting, bot checks via Cloudflare Turnstile, moderation).</li>
+          <li>To meet legal, tax and accounting obligations, and to resolve disputes and chargebacks.</li>
+        </ul>
+      </Clause>
+      <Clause n={3} title="Sharing">
+        <p>
+          Your name and message are shown publicly on the creator&apos;s live stream. The creator sees your tip details. We share
+          data with service providers only as needed: Razorpay (payments and payouts), Cloudflare (bot protection), our email
+          provider (login codes), hosting and error monitoring. We do not sell personal data.
+        </p>
+      </Clause>
+      <Clause n={4} title="Retention">
+        <p>
+          Transaction records are kept as long as required by law (generally up to 8 years for financial records in India). Login
+          codes and expired sessions are deleted automatically.
+        </p>
+      </Clause>
+      <Clause n={5} title="Your rights">
+        <p>
+          You can ask us to access, correct or delete your personal data, subject to legal retention requirements, by writing to{" "}
+          <SupportEmail email={l.email} />.
+        </p>
+      </Clause>
       {l.grievanceOfficer && (
-        <>
-          <h2>Grievance officer</h2>
+        <Clause n={6} title="Grievance officer">
           <p>{l.grievanceOfficer}</p>
-        </>
+        </Clause>
       )}
     </LegalPage>
   );
