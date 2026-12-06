@@ -58,3 +58,28 @@ export const verifyCodeSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
   code: z.string().trim().regex(/^\d{6}$/),
 });
+
+/** Settlement bank details for creator payouts (Indian bank account + PAN for KYC). */
+export const bankDetailsSchema = z.object({
+  beneficiaryName: z
+    .string()
+    .trim()
+    .min(4, "Enter the full name on your bank account")
+    .max(120)
+    .regex(/^[A-Za-z][A-Za-z .'-]+$/, "Use the name exactly as it appears on your bank account"),
+  accountNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{9,18}$/, "Account number should be 9 to 18 digits"),
+  ifsc: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC looks like HDFC0001234 (11 characters)"),
+  pan: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/, "Enter your personal PAN, e.g. ABCPE1234F"),
+});
+export type BankDetailsInput = z.infer<typeof bankDetailsSchema>;
