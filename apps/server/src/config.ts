@@ -41,6 +41,12 @@ const EnvSchema = z.object({
   TURNSTILE_SECRET_KEY: optionalStr,
   TURNSTILE_DISABLED: bool,
 
+  /**
+   * Public demo: simulated payments (mock provider) and login codes written to the server log
+   * only. No real money moves. Pages show a "demo" banner. Flip to false + real keys to go live.
+   */
+  DEMO_MODE: bool,
+
   SENTRY_DSN: optionalStr,
 });
 
@@ -73,11 +79,18 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
 
   if (isProd) {
-    if (e.PAYMENT_PROVIDER === "mock") problems.push("PAYMENT_PROVIDER=mock is not allowed in production");
-    if (e.EMAIL_PROVIDER === "log") problems.push("EMAIL_PROVIDER=log is not allowed in production (login codes would never arrive)");
+    if (e.PAYMENT_PROVIDER === "mock" && !e.DEMO_MODE) {
+      problems.push("PAYMENT_PROVIDER=mock is not allowed in production (unless DEMO_MODE=true)");
+    }
+    if (e.EMAIL_PROVIDER === "log" && !e.DEMO_MODE) {
+      problems.push("EMAIL_PROVIDER=log is not allowed in production (login codes would never arrive) unless DEMO_MODE=true");
+    }
+    if (e.DEMO_MODE && e.PAYMENT_PROVIDER === "mock" && e.MOCK_WEBHOOK_SECRET.length < 32) {
+      problems.push("DEMO_MODE with mock payments needs a random MOCK_WEBHOOK_SECRET of 32+ characters");
+    }
     if (!e.WEB_URL.startsWith("https://")) problems.push("WEB_URL must be https in production");
     if (!e.API_URL.startsWith("https://")) problems.push("API_URL must be https in production");
-    if (!e.TURNSTILE_SECRET_KEY && !e.TURNSTILE_DISABLED) {
+    if (!e.TURNSTILE_SECRET_KEY && !e.TURNSTILE_DISABLED && !e.DEMO_MODE) {
       problems.push("TURNSTILE_SITE_KEY/TURNSTILE_SECRET_KEY are required in production (or set TURNSTILE_DISABLED=true deliberately)");
     }
   }
@@ -85,6 +98,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
   return {
     isProd,
+    demoMode: e.DEMO_MODE,
     nodeEnv: e.NODE_ENV,
     port: e.PORT,
     logLevel: e.LOG_LEVEL ?? (isProd ? "info" : "debug"),

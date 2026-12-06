@@ -159,7 +159,8 @@ export async function buildApp(
   await app.register(async (scope) => publicRoutes(scope, ctx));
   await app.register(async (scope) => authRoutes(scope, ctx));
   await app.register(async (scope) => creatorRoutes(scope, ctx));
-  if (!config.isProd) await app.register(async (scope) => devRoutes(scope, ctx));
+  // Simulated checkout: local dev, or an explicit public demo. Never alongside real payments.
+  if (!config.isProd || config.demoMode) await app.register(async (scope) => devRoutes(scope, ctx));
 
   // ── background jobs (advisory-locked: one runner even with several instances) ──
   const timers: NodeJS.Timeout[] = [];

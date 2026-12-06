@@ -56,6 +56,23 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...noTs, TURNSTILE_DISABLED: "true" }).turnstile).toBeNull();
   });
 
+  it("demo mode allows simulated payments and log-only login codes in production", () => {
+    const demo = {
+      ...prodBase,
+      DEMO_MODE: "true",
+      PAYMENT_PROVIDER: "mock",
+      EMAIL_PROVIDER: "log",
+      TURNSTILE_SITE_KEY: "",
+      TURNSTILE_SECRET_KEY: "",
+      MOCK_WEBHOOK_SECRET: "a".repeat(40),
+    };
+    const c = loadConfig(demo);
+    expect(c.demoMode).toBe(true);
+    expect(c.provider).toBe("mock");
+    expect(() => loadConfig({ ...demo, MOCK_WEBHOOK_SECRET: "dev-mock-webhook-secret" })).toThrow(/MOCK_WEBHOOK_SECRET/);
+    expect(() => loadConfig({ ...demo, DEMO_MODE: "false" })).toThrow(/PAYMENT_PROVIDER=mock/);
+  });
+
   it("rejects malformed values", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
     expect(() => loadConfig({ PAYMENT_PROVIDER: "stripe" })).toThrow(/PAYMENT_PROVIDER/);
