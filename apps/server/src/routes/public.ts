@@ -27,6 +27,8 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
       currency: row.page.currency,
       messageMaxLen: row.page.messageMaxLen,
       allowAnonymous: row.page.allowAnonymous,
+      mediaEnabled: row.page.mediaEnabled,
+      mediaMinAmountMinor: row.page.mediaMinAmountMinor,
       acceptingTips: row.payout?.status === "active" && row.payout.provider === ctx.provider.name,
       // Served at runtime so the web image doesn't need a per-environment build.
       turnstileSiteKey: ctx.config.turnstile?.siteKey ?? null,

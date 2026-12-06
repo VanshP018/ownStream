@@ -86,13 +86,13 @@ async function api<T = any>(
 /** Overlay client that records alerts and auto-acks them like the real overlay does. */
 function connectOverlay(token: string, opts: { autoAck?: boolean } = {}) {
   const ws = new WebSocket(`ws://localhost:${PORT}/ws?token=${token}`);
-  const alerts: { tipId: string; message: string; name: string; at: number }[] = [];
+  const alerts: { tipId: string; message: string; name: string; media: string | null; at: number }[] = [];
   const waiters: (() => void)[] = [];
   let closeCode: number | null = null;
   ws.on("message", (raw) => {
     const msg = JSON.parse(String(raw)) as ServerToOverlay;
     if (msg.type === "alert.show") {
-      alerts.push({ tipId: msg.alert.tipId, message: msg.alert.message, name: msg.alert.name, at: Date.now() });
+      alerts.push({ tipId: msg.alert.tipId, message: msg.alert.message, name: msg.alert.name, media: msg.alert.media, at: Date.now() });
       if (opts.autoAck !== false) {
         setTimeout(() => ws.send(JSON.stringify({ type: "alert.ack", tipId: msg.alert.tipId, state: "shown" })), 20);
       }
@@ -461,6 +461,46 @@ await step("payouts: changing the bank keeps the same linked account", async () 
   });
   assert.equal(s.bank.last4, "2333");
   assert.equal((await api("GET", "/api/me")).payout.accountId, before);
+});
+
+await step("stickers & GIFs: validated, stored, and sent to the overlay", async () => {
+  const viewer = { "x-forwarded-for": "10.0.9.9" }; // its own rate-limit bucket, like a separate viewer
+  const tip = (body: Record<string, unknown>, status = 200) => api("POST", "/api/c/testcreator/tips", body, status, viewer);
+  await tip({ amountMinor: 10000, media: "not-a-sticker" }, 400);
+  const page = await api("GET", "/api/c/testcreator");
+  assert.equal(page.mediaEnabled, true);
+  assert.equal(page.mediaMinAmountMinor, 0);
+
+  // The original overlay link was rotated above, so connect with the current one. Tips paid while no
+  // overlay was open replay first, so wait for this tip's alert specifically.
+  const fresh = connectOverlay((await api("GET", "/api/me")).urls.alertsOverlay.split("/").pop());
+  await fresh.opened;
+  const t = await tip({ amountMinor: 10000, name: "Gifty", message: "hype!", media: "gif-hype" });
+  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
+  for (let n = 1; !fresh.alerts.some((x) => x.tipId === t.tipId); n++) await fresh.waitForAlert(n, 5000);
+  assert.equal(fresh.alerts.find((x) => x.tipId === t.tipId)?.media, "gif-hype");
+  fresh.ws.close();
+  const { tips: list } = await api("GET", "/api/me/tips?limit=5");
+  assert.equal(list.find((x: { id: string }) => x.id === t.tipId)?.media, "gif-hype");
+
+  // Creator controls: a minimum amount, and an off switch.
+  const me = await api("GET", "/api/me");
+  const base = {
+    displayName: me.creator.displayName,
+    bio: me.creator.bio,
+    minAmountMinor: me.tipPage.minAmountMinor,
+    presetAmountsMinor: me.tipPage.presetAmountsMinor,
+    messageMaxLen: me.tipPage.messageMaxLen,
+    allowAnonymous: me.tipPage.allowAnonymous,
+  };
+  await api("PUT", "/api/me/tip-page", { ...base, mediaEnabled: true, mediaMinAmountMinor: 20000 });
+  await tip({ amountMinor: 10000, media: "kiss" }, 400);
+  await tip({ amountMinor: 20000, media: "kiss" });
+  await api("PUT", "/api/me/tip-page", { ...base, mediaEnabled: false, mediaMinAmountMinor: 0 });
+  assert.equal((await api("GET", "/api/c/testcreator")).mediaEnabled, false);
+  await tip({ amountMinor: 50000, media: "kiss" }, 400);
+  await tip({ amountMinor: 10000 }); // tips without one still work
+  await api("PUT", "/api/me/tip-page", { ...base, mediaEnabled: true, mediaMinAmountMinor: 0 });
 });
 
 await app.close();

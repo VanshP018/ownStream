@@ -175,6 +175,7 @@ export class RealtimeGateway {
           amountMinor: tip.amountMinor,
           currency: "INR",
           message: tip.message,
+          media: tip.media ?? null,
           durationMs: s?.durationMs ?? 8000,
           sound: s?.soundEnabled ?? true,
           tts: !!s?.ttsEnabled && tip.amountMinor >= (s?.ttsMinAmountMinor ?? 0) && tip.message.length > 0,

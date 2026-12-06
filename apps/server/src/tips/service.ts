@@ -64,6 +64,12 @@ export class TipService {
       throw new TipError(400, `Message can be at most ${page.messageMaxLen} characters`);
     }
     if (!input.name && !page.allowAnonymous) throw new TipError(400, "Please enter your name");
+    if (input.media) {
+      if (!page.mediaEnabled) throw new TipError(400, "This creator has turned off stickers and GIFs");
+      if (input.amountMinor < page.mediaMinAmountMinor) {
+        throw new TipError(400, `Stickers and GIFs need a tip of at least ${page.mediaMinAmountMinor / 100}`);
+      }
+    }
 
     const tipId = randomUUID();
     const { feeMinor, creatorMinor } = splitAmount(input.amountMinor, this.platformFeeBps);
@@ -96,6 +102,7 @@ export class TipService {
       supporterName,
       rawMessage: input.message,
       message: input.message, // moderated version is written once payment is verified
+      media: input.media ?? null,
       supporterEmail: input.email || null,
       source: input.source ?? null,
       status: "pending_payment",
