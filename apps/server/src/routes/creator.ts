@@ -210,6 +210,20 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
     return { today, allTime, heldCount: held?.count ?? 0 };
   });
 
+  // Paid tips grouped by where they came from (the tip link's ?src=, e.g. yt / twitch). No source = "direct".
+  app.get("/api/me/stats/sources", async (req) => {
+    const rows = await db
+      .select({
+        source: tips.source,
+        count: sql<number>`count(*)::int`,
+        grossMinor: sql<number>`coalesce(sum(${tips.amountMinor}), 0)::int`,
+      })
+      .from(tips)
+      .where(and(eq(tips.creatorId, req.creator.id), inArray(tips.status, [...PAID_STATUSES])))
+      .groupBy(tips.source);
+    return { sources: rows.map((r) => ({ source: r.source ?? "direct", count: r.count, grossMinor: r.grossMinor })) };
+  });
+
   for (const action of ["approve", "reject", "replay"] as const) {
     app.post<{ Params: { id: string } }>(`/api/me/tips/:id/${action}`, async (req) => {
       await ctx.tips[action](req.creator.id, req.params.id);
