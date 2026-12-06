@@ -81,7 +81,8 @@ export default function Home() {
                   <span>settled to your bank</span>
                 </Reveal>
               </div>
-              <Reveal delay={200}>
+              {/* The live-stream + Super Chat demo is desktop/tablet only; phones get the headline and CTAs. */}
+              <Reveal delay={200} className="hidden md:block">
                 <StreamDemo />
               </Reveal>
             </div>
