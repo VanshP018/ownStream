@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { formatMoney, toMinor } from "@ownstream/shared";
+import { MEDIA, formatMoney, mediaById, toMinor, type MediaKind } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { tier } from "@/lib/tiers";
+import { MediaArt } from "@/components/media";
 
 export interface TipPageConfig {
   handle: string;
@@ -16,6 +17,8 @@ export interface TipPageConfig {
   currency: "INR";
   messageMaxLen: number;
   allowAnonymous: boolean;
+  mediaEnabled: boolean;
+  mediaMinAmountMinor: number;
   acceptingTips: boolean;
   turnstileSiteKey: string | null;
   demoMode: boolean;
@@ -96,6 +99,8 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
+  const [media, setMedia] = useState<string | null>(null);
+  const [mediaTab, setMediaTab] = useState<MediaKind>("sticker");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [humanToken, setHumanToken] = useState("");
@@ -105,6 +110,9 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
 
   const effective = custom ? toMinor(custom) : amountMinor;
   const tooLow = effective !== null && effective < config.minAmountMinor;
+  const mediaLocked = effective === null || effective < config.mediaMinAmountMinor;
+  // A picked sticker only goes out if the amount still qualifies for one.
+  const sendMedia = config.mediaEnabled && !mediaLocked ? media : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,6 +125,7 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         amountMinor: effective,
         name,
         message,
+        media: sendMedia,
         email,
         ...(source ? { source } : {}),
         ...(needsHuman ? { turnstileToken: humanToken } : {}),
@@ -169,7 +178,7 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
                 }}
                 className={`rounded-2xl border py-3.5 text-lg font-medium tracking-tight transition duration-200 active:scale-[0.97] ${
                   active
-                    ? "border-brand/60 bg-brand/[0.12] text-white shadow-[0_0_30px_-8px_rgb(255_122_61/0.6)]"
+                    ? "border-brand bg-brand text-white shadow-[0_10px_30px_-10px_rgb(255_122_61/0.7)]"
                     : "border-line bg-white/[0.03] text-ink/90 hover:border-white/20 hover:bg-white/[0.06]"
                 }`}
               >
@@ -225,6 +234,62 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         />
       </div>
 
+      {config.mediaEnabled && (
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-muted">Add a sticker or GIF</p>
+            <div role="tablist" aria-label="Sticker or GIF" className="flex rounded-full border border-line bg-white/[0.03] p-0.5 text-xs">
+              {(["sticker", "gif"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaTab === k}
+                  onClick={() => setMediaTab(k)}
+                  className={`rounded-full px-3 py-1 font-medium transition ${mediaTab === k ? "bg-brand text-white" : "text-muted hover:text-ink"}`}
+                >
+                  {k === "sticker" ? "Stickers" : "GIFs"}
+                </button>
+              ))}
+            </div>
+          </div>
+          {mediaLocked && config.mediaMinAmountMinor > 0 ? (
+            <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-muted">
+              Tip {formatMoney(config.mediaMinAmountMinor)} or more to add a sticker or GIF.
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {MEDIA.filter((m) => m.kind === mediaTab).map((m) => {
+                const on = media === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMedia(on ? null : m.id)}
+                    aria-pressed={on}
+                    aria-label={`${m.label} ${m.kind === "gif" ? "GIF" : "sticker"}`}
+                    className={`relative rounded-2xl p-0.5 transition active:scale-95 ${on ? "ring-2 ring-brand ring-offset-2 ring-offset-[var(--color-panel)]" : "opacity-85 hover:opacity-100"}`}
+                  >
+                    <MediaArt id={m.id} className="block h-auto w-full" />
+                    {on && (
+                      <span className="absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">✓</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {sendMedia && (
+            <p className="mt-2 flex items-center gap-2 text-xs text-muted">
+              Added: <span className="text-ink">{mediaById(sendMedia)?.label}</span>
+              <button type="button" onClick={() => setMedia(null)} className="text-brand hover:underline">
+                Remove
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Live preview: rendered exactly like the on-stream alert */}
       <div>
         <p className="mb-2 font-mono text-[11px] tracking-[0.14em] text-faint uppercase">Preview on stream</p>
@@ -239,6 +304,11 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
             <span className="truncate font-bold text-white drop-shadow">{name.trim() || "Anonymous"}</span>
             <span className="text-lg font-black text-white drop-shadow">{effective && !tooLow ? formatMoney(effective) : "₹—"}</span>
           </div>
+          {sendMedia && (
+            <div className="flex justify-center bg-black/70 pt-3">
+              <MediaArt id={sendMedia} className="h-20 w-20" />
+            </div>
+          )}
           <p className="bg-black/70 px-4 py-3 text-sm font-medium break-words text-white/90">
             {message || <span className="text-white/40">Your message will appear here</span>}
           </p>

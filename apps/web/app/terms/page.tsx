@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { Clause, LegalPage, SupportEmail } from "@/components/legal-page";
 import { legalInfo } from "@/lib/legal";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Terms of Service · ownStream" };
+export const metadata: Metadata = pageMeta({
+  title: "Terms of Service",
+  description: "The terms for using ownStream as a creator or a supporter: tips, payments, charges, content rules and liability.",
+  path: "/terms",
+});
 
 export default async function Terms() {
   const l = await legalInfo();

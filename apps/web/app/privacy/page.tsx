@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { Clause, LegalPage, SupportEmail } from "@/components/legal-page";
 import { legalInfo } from "@/lib/legal";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Privacy Policy · ownStream" };
+export const metadata: Metadata = pageMeta({
+  title: "Privacy Policy",
+  description: "What ownStream collects when you tip or stream, how it is used and shared, and how to access or delete your data.",
+  path: "/privacy",
+});
 
 export default async function Privacy() {
   const l = await legalInfo();

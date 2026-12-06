@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { Clause, LegalPage, SupportEmail } from "@/components/legal-page";
 import { legalInfo } from "@/lib/legal";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Refunds & Cancellation · ownStream" };
+export const metadata: Metadata = pageMeta({
+  title: "Refunds & Cancellation",
+  description: "When ownStream refunds a tip, what happens if money is debited but the payment failed, and how to request a refund.",
+  path: "/refunds",
+});
 
 export default async function Refunds() {
   const l = await legalInfo();

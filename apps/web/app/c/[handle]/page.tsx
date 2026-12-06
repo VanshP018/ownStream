@@ -3,6 +3,7 @@ import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Backdrop, CenteredShell, StatusOrb } from "@/components/shell";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 import { TipForm, type TipPageConfig } from "./tip-form";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ src?: string }> };
@@ -10,7 +11,15 @@ type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ src?
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle } = await params;
   const page = await serverApi<TipPageConfig>(`/api/c/${encodeURIComponent(handle)}`);
-  return { title: page ? `Support ${page.displayName} · OwnStream` : "Creator not found" };
+  if (!page) return { title: "Creator not found", robots: { index: false } };
+  const name = page.displayName || `@${page.handle}`;
+  return pageMeta({
+    title: `Support ${name}`,
+    description: page.bio
+      ? `${page.bio} Send ${name} a tip with UPI and your message appears live on stream.`
+      : `Send ${name} a tip with UPI and your message appears live on stream.`,
+    path: `/@${page.handle}`,
+  });
 }
 
 export default async function TipPage({ params, searchParams }: Props) {

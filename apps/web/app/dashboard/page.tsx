@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { formatMoney } from "@ownstream/shared";
+import { formatMoney, mediaById } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { feePercent } from "@/lib/fees";
 import { useMe } from "@/lib/me";
@@ -12,6 +12,7 @@ import { DashboardLoading, DashboardShell, PageBody, PageHeader } from "@/compon
 import { DateRangePicker, isLive, presetRange, type RangeValue } from "@/components/date-range";
 import { IconDownload, IconReplay } from "@/components/icons";
 import { Button, Card, Toggle } from "@/components/ui";
+import { MediaArt } from "@/components/media";
 
 type Tip = {
   id: string;
@@ -20,6 +21,7 @@ type Tip = {
   platformFeeMinor: number;
   message: string;
   rawMessage: string;
+  media: string | null;
   flags: string[];
   status: string;
   source: string | null;
@@ -424,8 +426,11 @@ function TipsTable({ tips, fee, onChange }: { tips: Tip[]; fee: string; onChange
                     <span className="max-w-[140px] truncate text-ink">{t.name}</span>
                   </span>
                 </td>
-                <td className="max-w-[240px] truncate py-3 pr-4 text-muted" title={t.message}>
-                  {t.message || "—"}
+                <td className="max-w-[240px] py-3 pr-4 text-muted" title={t.message}>
+                  <span className="flex items-center gap-2">
+                    {t.media && <MediaArt id={t.media} className="h-7 w-7 shrink-0" />}
+                    <span className="truncate">{t.message || (t.media ? "" : "—")}</span>
+                  </span>
                 </td>
                 <td className="py-3 text-muted">{platformName(t.source)}</td>
                 <td className="py-3 whitespace-nowrap text-muted">
@@ -515,6 +520,7 @@ function HeldForReview({ tips, onChange }: { tips: Tip[]; onChange: () => void }
                 <span className="text-ink">{t.name}</span> <span className="text-muted">{formatMoney(t.amountMinor)}</span>
               </p>
               <p className="mt-0.5 text-sm break-words text-muted">{t.message}</p>
+              {t.media && <MediaArt id={t.media} className="mt-1.5 h-12 w-12" />}
               <p className="mt-1 text-xs text-warn/80">Flagged: {t.flags.join(", ")}</p>
             </div>
             <div className="flex gap-2">
@@ -566,7 +572,7 @@ async function exportCsv(range: RangeValue, handle: string) {
     // Quote every cell, and neutralise spreadsheet formulas in viewer-written text.
     return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   };
-  const header = ["Date", "Supporter", "Tip amount (INR)", "Gateway + platform charges (INR)", "Amount receivable (INR)", "Platform", "Status", "Message"];
+  const header = ["Date", "Supporter", "Tip amount (INR)", "Gateway + platform charges (INR)", "Amount receivable (INR)", "Platform", "Status", "Message", "Sticker / GIF"];
   const lines = rows.map((t) =>
     [
       new Date(t.createdAt).toISOString(),
@@ -577,6 +583,7 @@ async function exportCsv(range: RangeValue, handle: string) {
       platformName(t.source),
       t.status,
       t.message,
+      mediaById(t.media)?.label ?? "",
     ]
       .map(esc)
       .join(","),

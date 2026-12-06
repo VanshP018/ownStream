@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, SUPPORT_EMAIL_DEFAULT } from "@/components/legal-page";
 import { legalInfo } from "@/lib/legal";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Contact & Support · ownStream" };
+export const metadata: Metadata = pageMeta({
+  title: "Contact & Support",
+  description: "Get help with a tip, payment, refund, payout or your ownStream account. Email support@ownstream.in.",
+  path: "/contact",
+});
 
 export default async function Contact() {
   const l = await legalInfo();

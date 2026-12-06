@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { formatMoney, type AlertPayload } from "@ownstream/shared";
 import { useOverlaySocket } from "@/lib/overlay-socket";
+import { MediaArt } from "@/components/media";
 
 /** Super Chat-style colour tiers by amount (₹). */
 function tier(amountMinor: number) {
@@ -111,10 +112,11 @@ export default function AlertsOverlay({ params }: { params: Promise<{ token: str
   const t = tier(alert.amountMinor);
   return (
     <div className="flex h-dvh w-dvw items-start justify-center pt-[6vh]">
-      <div
-        key={alert.tipId}
-        className={`${phase === "in" ? "alert-in" : "alert-out"} w-[min(640px,90vw)] overflow-hidden rounded-2xl ${t.ring}`}
-      >
+      <div key={alert.tipId} className={`${phase === "in" ? "alert-in" : "alert-out"} flex w-[min(640px,90vw)] flex-col items-center`}>
+        {alert.media && (
+          <MediaArt id={alert.media} className="mb-4 h-[min(220px,26vh)] w-[min(220px,26vh)] drop-shadow-[0_18px_40px_rgb(0_0_0/0.6)]" />
+        )}
+      <div className={`w-full overflow-hidden rounded-2xl ${t.ring}`}>
         <div className={`bg-gradient-to-r ${t.bg} flex items-center justify-between gap-4 px-6 py-4`}>
           <span className="truncate text-2xl font-extrabold text-white drop-shadow">{alert.name}</span>
           <span className="shrink-0 text-3xl font-black text-white drop-shadow">{formatMoney(alert.amountMinor)}</span>
@@ -122,6 +124,7 @@ export default function AlertsOverlay({ params }: { params: Promise<{ token: str
         {alert.message && (
           <div className="bg-black/80 px-6 py-4 text-2xl leading-snug font-semibold break-words text-white">{alert.message}</div>
         )}
+      </div>
       </div>
     </div>
   );

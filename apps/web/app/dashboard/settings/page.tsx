@@ -187,6 +187,8 @@ function TipPageForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
     presets: me.tipPage.presetAmountsMinor.map(rupees).join(", "),
     maxLen: String(me.tipPage.messageMaxLen),
     anon: me.tipPage.allowAnonymous,
+    media: me.tipPage.mediaEnabled,
+    mediaMin: rupees(me.tipPage.mediaMinAmountMinor),
   };
   const [v, setV] = useState(initial);
   const { dirty, state, save } = useSection(v, initial, onSaved);
@@ -216,6 +218,8 @@ function TipPageForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
               .filter((p): p is number => p !== null),
             messageMaxLen: Number(v.maxLen),
             allowAnonymous: v.anon,
+            mediaEnabled: v.media,
+            mediaMinAmountMinor: toMinor(v.mediaMin || "0") ?? 0,
           }),
         )
       }
@@ -256,6 +260,16 @@ function TipPageForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
           <Switch label="Allow anonymous tips" checked={v.anon} onChange={(anon) => setV({ ...v, anon })} />
         </div>
       </Row>
+      <Row label="Stickers & GIFs" description="Viewers can add a built-in sticker or GIF that pops up with their alert.">
+        <div className="flex justify-end">
+          <Switch label="Allow stickers and GIFs" checked={v.media} onChange={(media) => setV({ ...v, media })} />
+        </div>
+      </Row>
+      {v.media && (
+        <Row label="Sticker & GIF minimum" description="Smallest tip that can include one. 0 means any tip." htmlFor="mediaMin">
+          <TextInput id="mediaMin" prefix="₹" inputMode="decimal" value={v.mediaMin} onChange={set("mediaMin")} />
+        </Row>
+      )}
     </Section>
   );
 }
