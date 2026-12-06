@@ -4,23 +4,25 @@ import { useEffect, useState } from "react";
 import { formatMoney, toMinor, type AlertSettings, type ModerationSettings } from "@ownstream/shared";
 import { api } from "@/lib/api";
 import { useMe, type Me } from "@/lib/me";
-import { DashboardNav } from "@/components/dashboard-nav";
+import { DashboardLoading, DashboardShell, PageBody, PageHeader } from "@/components/dashboard-shell";
 import { Button, Card, ErrorText, Field, Input, Toggle } from "@/components/ui";
 
 const rupees = (minor: number) => String(minor / 100);
 
 export default function Settings() {
   const { me, reload } = useMe();
-  if (!me || !me.urls) return <p className="p-8 text-muted">Loading…</p>;
+  if (!me || !me.urls) return <DashboardLoading label="Loading settings…" />;
   return (
-    <>
-      <DashboardNav handle={me.creator.handle!} tipUrl={me.urls.tipPage} />
-      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-3">
-        <TipPageForm me={me} onSaved={reload} />
-        <AlertsForm initial={me.alerts} onSaved={reload} />
-        <ModerationForm initial={me.moderation} onSaved={reload} />
-      </main>
-    </>
+    <DashboardShell me={me}>
+      <PageBody>
+        <PageHeader title="Settings" description="Each section saves on its own." />
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-3">
+          <TipPageForm me={me} onSaved={reload} />
+          <AlertsForm initial={me.alerts} onSaved={reload} />
+          <ModerationForm initial={me.moderation} onSaved={reload} />
+        </div>
+      </PageBody>
+    </DashboardShell>
   );
 }
 
@@ -61,7 +63,7 @@ function TipPageForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const s = useSaver(onSaved);
 
   return (
-    <Card title="Tip page">
+    <Card title="Tip page" subtitle="What viewers see when they scan">
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -111,7 +113,7 @@ function AlertsForm({ initial, onSaved }: { initial: AlertSettings; onSaved: () 
   const s = useSaver(onSaved);
 
   return (
-    <Card title="Alerts">
+    <Card title="Alerts" subtitle="How tips appear on your stream">
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -133,7 +135,8 @@ function AlertsForm({ initial, onSaved }: { initial: AlertSettings; onSaved: () 
             step={1000}
             value={v.durationMs}
             onChange={(e) => setV({ ...v, durationMs: Number(e.target.value) })}
-            className="w-full accent-brand"
+            className="range w-full"
+            style={{ ["--fill" as string]: `${((v.durationMs - 3000) / 27000) * 100}%` }}
           />
         </Field>
         <Field label="Only show alerts for tips of at least (₹)" hint="Smaller tips are still received, just not shown">
@@ -163,7 +166,7 @@ function ModerationForm({ initial, onSaved }: { initial: ModerationSettings; onS
   ] as const;
 
   return (
-    <Card title="Moderation">
+    <Card title="Moderation" subtitle="What reaches your stream, and when">
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -183,11 +186,19 @@ function ModerationForm({ initial, onSaved }: { initial: ModerationSettings; onS
           {modes.map((m) => (
             <label
               key={m.id}
-              className={`block cursor-pointer rounded-xl border p-3 ${v.mode === m.id ? "border-brand bg-brand/10" : "border-line"}`}
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/40 ${v.mode === m.id ? "border-brand/50 bg-brand/[0.07]" : "border-line hover:border-line-strong hover:bg-white/[0.02]"}`}
             >
               <input type="radio" name="mode" className="sr-only" checked={v.mode === m.id} onChange={() => setV({ ...v, mode: m.id })} />
-              <span className="block text-sm font-medium">{m.label}</span>
-              <span className="block text-xs text-muted">{m.hint}</span>
+              <span
+                aria-hidden
+                className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border transition ${v.mode === m.id ? "border-brand" : "border-line-strong"}`}
+              >
+                <span className={`h-2 w-2 rounded-full bg-brand transition ${v.mode === m.id ? "scale-100" : "scale-0"}`} />
+              </span>
+              <span>
+                <span className="block text-sm text-ink">{m.label}</span>
+                <span className="mt-0.5 block text-xs text-muted">{m.hint}</span>
+              </span>
             </label>
           ))}
         </div>
