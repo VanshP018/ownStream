@@ -60,7 +60,7 @@ export function LiveDemo() {
             <MediaArt id={current.sticker} className="h-32 w-32 sm:h-36 sm:w-36" />
           </div>
           <p className="mt-6 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            {current.name} <span className="ember-text">tipped {formatMoney(current.amountMinor)}</span>
+            {current.name} <span className="text-brand">tipped {formatMoney(current.amountMinor)}</span>
           </p>
           <p className="mt-2 text-base text-white/60 sm:text-lg">&ldquo;{current.message}&rdquo;</p>
         </div>

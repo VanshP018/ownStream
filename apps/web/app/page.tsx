@@ -113,16 +113,29 @@ export default function Home() {
             </p>
           </Reveal>
           <Reveal delay={80}>
-            <h1 className="display mx-auto mt-6 max-w-4xl text-[2.75rem] text-ink sm:text-6xl lg:text-7xl">
-              Super Chat for every stream.
+            <h1 className="mx-auto mt-7 max-w-5xl text-[2.6rem] leading-[1.02] font-semibold tracking-[-0.045em] text-ink sm:text-6xl lg:text-[5rem]">
+              Super Chat for{" "}
+              <em className="font-serif font-normal tracking-[-0.01em] text-brand-2 italic">every</em> stream.
               <br />
-              Without the <span className="ember-text">30% cut.</span>
+              <span className="text-muted">Minus the</span>{" "}
+              <span className="relative inline-block whitespace-nowrap">
+                30% cut
+                <svg className="scribble" viewBox="0 0 200 24" preserveAspectRatio="none" fill="none" aria-hidden>
+                  <path
+                    d="M3 15c22-5 47-8 74-7 30 1 52 6 80 3 14-1.5 26-4 40-6.5M14 19c40-5 88-7 130-4 20 1.4 34 .8 50-2"
+                    pathLength="1"
+                    stroke="var(--color-brand)"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </h1>
           </Reveal>
           <Reveal delay={160}>
-            <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted sm:text-xl">
-              Viewers scan your QR and pay with any UPI app. Their name, amount and message pop up live on stream within a second:
-              verified, moderated, and 95% yours.
+            <p className="mx-auto mt-7 max-w-[40rem] text-lg leading-relaxed text-pretty text-muted sm:text-[1.2rem]">
+              Viewers scan the QR on your stream and pay with any UPI app. A second later their name and message show up live,
+              and you keep 95% of it.
             </p>
           </Reveal>
           <Reveal delay={240} className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -156,8 +169,8 @@ export default function Home() {
         </section>
 
         {/* ───────────── Works with ───────────── */}
-        <section className="pt-20 pb-4 sm:pt-24">
-          <p className="mb-10 text-center text-sm text-faint">Works with every major streaming platform and broadcasting app</p>
+        <section className="pt-20 pb-8 sm:pt-28 sm:pb-12">
+          <p className="mb-12 px-4 text-center text-sm text-faint sm:mb-14">Works with every major streaming platform and broadcasting app</p>
           <PlatformStrip />
         </section>
 
@@ -165,7 +178,7 @@ export default function Home() {
         <section className="px-4 pt-16 pb-20 text-center sm:pt-24 sm:pb-28">
           <Reveal>
             <h2 className="display mx-auto max-w-5xl text-4xl text-ink sm:text-6xl lg:text-7xl">
-              Keep <span className="ember-text">95%</span> of every tip.
+              Keep <span className="text-brand">95%</span> of every tip.
               <br />
               Alert your audience instantly.
             </h2>
@@ -342,7 +355,7 @@ export default function Home() {
         <section id="faq" className="mx-auto grid max-w-7xl scroll-mt-24 gap-10 px-4 py-16 lg:grid-cols-[1fr_1.6fr]">
           <Reveal>
             <h2 className="display text-4xl sm:text-5xl">
-              <span className="text-gradient">Frequently asked</span>
+              Frequently asked
               <br />
               <span className="display-dim">questions</span>
             </h2>
@@ -370,7 +383,7 @@ export default function Home() {
         <section className="px-4 py-20 text-center sm:py-28">
           <Reveal>
             <h2 className="display mx-auto max-w-3xl text-4xl text-ink sm:text-6xl">
-              Your next stream could keep <span className="ember-text">95%</span> of every tip.
+              Your next stream could keep <span className="text-brand">95%</span> of every tip.
             </h2>
             <p className="mx-auto mt-5 max-w-md text-lg text-muted">Set up in five minutes. No monthly fee.</p>
             <Link

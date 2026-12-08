@@ -16,6 +16,7 @@
   --color-ok: #4ade80;
   --color-warn: #f5b544;
   --font-sans: var(--font-onest), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: var(--font-serif-face), ui-serif, Georgia, serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SFMono-Regular", Menlo, monospace;
   --radius-panel: 1.75rem;
 }
@@ -72,6 +73,28 @@ body.overlay {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+/* Hand-drawn strike through a word (hero). Draws in once, left to right. */
+.scribble {
+  position: absolute;
+  left: -4%;
+  top: 50%;
+  width: 108%;
+  height: 0.42em;
+  transform: translateY(-38%) rotate(-2deg);
+  overflow: visible;
+  pointer-events: none;
+}
+.scribble path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: scribble-draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.9s forwards;
+}
+@keyframes scribble-draw {
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scribble path { animation: none; stroke-dashoffset: 0; }
 }
 .ember-text {
   background: linear-gradient(90deg, var(--color-brand-2), var(--color-brand) 60%, #ff4d6d);

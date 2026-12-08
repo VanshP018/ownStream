@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Onest } from "next/font/google";
+import { Instrument_Serif, JetBrains_Mono, Onest } from "next/font/google";
 import "./globals.css";
 import { DESCRIPTION, KEYWORDS, SITE_NAME, SITE_URL, TAGLINE } from "@/lib/site";
 
 // Self-hosted at build time by next/font (no runtime request to Google; CSP stays 'self').
 const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap" });
+const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif-face", display: "swap" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-face", display: "swap" });
 
 export const metadata: Metadata = {
@@ -31,7 +32,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={`${onest.variable} ${mono.variable}`}>
+    <html lang="en-IN" className={`${onest.variable} ${serif.variable} ${mono.variable}`}>
       <body className="min-h-dvh font-sans antialiased">{children}</body>
     </html>
   );

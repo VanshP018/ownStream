@@ -12,13 +12,13 @@ export function PlatformStrip() {
           <span
             key={k}
             aria-hidden={k >= STREAM_PLATFORMS.length}
-            className="mr-14 flex shrink-0 items-center gap-3 text-white/30 sm:mr-20"
+            className="mr-11 flex shrink-0 items-center gap-3 text-white/35 sm:mr-[4.5rem] sm:gap-4"
           >
-            <svg viewBox="0 0 24 24" className="h-8 w-8 sm:h-10 sm:w-10" role="img" aria-label={p.name}>
+            <svg viewBox="0 0 24 24" className="h-9 w-9 sm:h-[3.25rem] sm:w-[3.25rem]" role="img" aria-label={p.name}>
               <path d={p.path} fill="currentColor" />
             </svg>
             {/* X's logo is its name, so don't repeat it */}
-            {p.name.length > 1 && <span className="text-2xl font-bold tracking-tight sm:text-3xl">{p.name}</span>}
+            {p.name.length > 1 && <span className="text-[1.65rem] leading-none font-bold tracking-[-0.03em] sm:text-[2.5rem]">{p.name}</span>}
           </span>
         ))}
       </div>
