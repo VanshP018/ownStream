@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Footer } from "./footer";
-import { GlowCard } from "./glow-card";
 import { Logo } from "./logo";
 
 /** Ambient background: soft light pools + grain, fixed behind the page. */
@@ -26,16 +25,12 @@ export function CenteredShell({
   width = "max-w-md",
   footer = true,
   tone = "neutral",
-  glow = false,
 }: {
   children: ReactNode;
   width?: string;
   footer?: boolean;
   tone?: "neutral" | "ember";
-  /** Orange orbiting border + cursor glow, same as the landing page's FAQ cards. */
-  glow?: boolean;
 }) {
-  const card = `glass grain relative w-full ${width} rounded-[var(--radius-panel)] p-7 sm:p-9`;
   return (
     <>
       <Backdrop tone={tone} />
@@ -43,13 +38,7 @@ export function CenteredShell({
         <div className="mb-8">
           <Logo />
         </div>
-        {glow ? (
-          <GlowCard tilt={false} className={card}>
-            {children}
-          </GlowCard>
-        ) : (
-          <div className={card}>{children}</div>
-        )}
+        <div className={`glass grain relative w-full ${width} rounded-[var(--radius-panel)] p-7 sm:p-9`}>{children}</div>
         {footer && <Footer compact />}
       </main>
     </>
