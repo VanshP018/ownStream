@@ -27,7 +27,7 @@ export default function Onboarding() {
   }
 
   return (
-    <CenteredShell tone="ember">
+    <CenteredShell tone="ember" glow>
       <span className="eyebrow">Step 1 of 2</span>
       <h1 className="display mt-4 text-3xl">
         <span className="text-gradient">Claim your link</span>

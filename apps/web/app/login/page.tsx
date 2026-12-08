@@ -44,7 +44,7 @@ export default function Login() {
   }
 
   return (
-    <CenteredShell>
+    <CenteredShell glow>
       <h1 className="display text-3xl">
         <span className="text-gradient">{step === "email" ? "Welcome back" : "Check your inbox"}</span>
       </h1>
