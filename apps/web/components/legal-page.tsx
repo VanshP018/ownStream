@@ -41,7 +41,7 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <>
+    <div className="theme-site min-h-dvh">
       <SiteNav />
       <main className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-16">
@@ -56,7 +56,7 @@ export function LegalPage({
                     <Link
                       href={p.href}
                       aria-current={active ? "page" : undefined}
-                      className={`block rounded-lg px-3 py-2 text-sm whitespace-nowrap transition ${active ? "bg-white/[0.07] text-ink" : "text-muted hover:bg-white/[0.03] hover:text-ink"}`}
+                      className={`block rounded-lg px-3 py-2 text-sm whitespace-nowrap transition ${active ? "bg-ink/[0.06] text-ink" : "text-muted hover:bg-ink/[0.03] hover:text-ink"}`}
                     >
                       {p.label}
                     </Link>
@@ -99,7 +99,7 @@ export function LegalPage({
                 </div>
                 <Link
                   href="/contact"
-                  className="rounded-full border border-line-strong px-4 py-2 text-sm text-ink transition hover:bg-white/[0.05]"
+                  className="rounded-full border border-line-strong px-4 py-2 text-sm text-ink transition hover:bg-ink/[0.04]"
                 >
                   Contact support
                 </Link>
@@ -109,7 +109,7 @@ export function LegalPage({
         </div>
       </main>
       <Footer />
-    </>
+    </div>
   );
 }
 

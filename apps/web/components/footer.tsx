@@ -28,9 +28,9 @@ export function Footer({ compact = false }: { compact?: boolean }) {
     </div>
   );
   return (
-    <footer className="px-3 pb-3 sm:px-4 sm:pb-4">
-      <GlowCard className="glass grain relative mx-auto max-w-7xl overflow-hidden rounded-[var(--radius-panel)]">
-        <div className="grid gap-10 p-8 sm:p-12 md:grid-cols-[1.4fr_1fr_1fr]">
+    <footer>
+      <GlowCard tilt={false} className="card-fx--top relative w-full overflow-hidden border-t border-white/[0.08] bg-black">
+        <div className="mx-auto grid max-w-7xl gap-10 px-6 py-12 sm:px-12 sm:py-16 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="max-w-sm space-y-4">
             <Logo size="lg" />
             <p className="text-lg leading-relaxed text-muted">

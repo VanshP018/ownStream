@@ -60,7 +60,7 @@ export function PayWheel() {
   return (
     <div className="relative mx-auto mt-16 w-full max-w-6xl" style={{ aspectRatio: `${BOX_W} / ${BOX_H}` }}>
       <svg viewBox={`0 0 ${BOX_W} ${BOX_H}`} className="absolute inset-0 h-full w-full" aria-hidden>
-        <circle cx={CX} cy={CY} r={R} fill="none" stroke="rgb(255 255 255 / 0.12)" strokeWidth="1.5" />
+        <circle cx={CX} cy={CY} r={R} fill="none" stroke="rgb(255 255 255 / 0.16)" strokeWidth="1.5" strokeDasharray="2 7" strokeLinecap="round" />
       </svg>
       {Array.from({ length: SLOTS }, (_, i) => {
         const app = PAY_APPS[i % PAY_APPS.length]!;
@@ -78,7 +78,7 @@ export function PayWheel() {
             {/* Size shrinks with the viewport on phones (0.11vw per px) so neighbours never collide. */}
             <div
               title={app.name}
-              className="grid place-items-center rounded-full bg-white shadow-[0_8px_30px_-8px_rgb(0_0_0/0.6)] ring-1 ring-white/10"
+              className="grid place-items-center rounded-full bg-white shadow-[0_10px_40px_-8px_rgb(0_0_0/0.8),0_0_30px_-10px_rgb(254_234_225/0.25)] ring-1 ring-white/10"
               style={{ width: "min(calc(var(--s) * 1px), calc(var(--s) * 0.085vw))", height: "min(calc(var(--s) * 1px), calc(var(--s) * 0.085vw))" }}
             >
               <PayLogo app={app} />
@@ -86,7 +86,6 @@ export function PayWheel() {
           </div>
         );
       })}
-      <p className="absolute inset-x-0 -bottom-6 text-center text-sm text-faint">Viewers pay with any UPI app</p>
     </div>
   );
 }
