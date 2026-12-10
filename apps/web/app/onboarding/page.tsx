@@ -27,24 +27,24 @@ export default function Onboarding() {
   }
 
   return (
-    <AuthShell tone="ember">
+    <AuthShell>
       <div className="flex items-center justify-between gap-3">
-        <span className="eyebrow">
-          <span className="h-1.5 w-1.5 rounded-full bg-brand" /> Step 1 of 2
+        <span className="card-site inline-flex items-center gap-2 rounded-full px-3 py-1 text-[13px] text-muted">
+          <span className="h-1.5 w-1.5 rounded-full bg-[linear-gradient(135deg,#feeae1,#c0cef2)]" /> Step 1 of 2
         </span>
         <span className="flex gap-1.5" aria-hidden>
-          <span className="h-1 w-6 rounded-full bg-brand" />
+          <span className="h-1 w-6 rounded-full bg-[linear-gradient(135deg,#feeae1,#c0cef2)]" />
           <span className="h-1 w-6 rounded-full bg-white/10" />
         </span>
       </div>
-      <h1 className="mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.035em] text-ink">Claim your link</h1>
+      <h1 className="mt-5 text-[2rem] leading-tight font-light tracking-[-0.035em] title-sheen">Claim your link</h1>
       <p className="mt-2 mb-8 text-[15px] leading-relaxed text-muted">This is the link viewers open or scan to tip you.</p>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Channel name" hint="Shown on your tip page and alerts">
           <Input required maxLength={50} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Vansh Plays" />
         </Field>
         <Field label="Handle" hint="3–24 characters: lowercase letters, numbers, underscore">
-          <div className="flex items-center rounded-2xl border border-line bg-white/[0.03] transition focus-within:border-brand/50 focus-within:ring-4 focus-within:ring-brand/10">
+          <div className="flex items-center rounded-2xl border border-line bg-white/[0.03] transition focus-within:border-[#ffb4a2]/50 focus-within:ring-4 focus-within:ring-[#ffb4a2]/10">
             <span className="pl-4 font-mono text-sm text-faint">ownstream.in/@</span>
             <input
               required
@@ -63,7 +63,7 @@ export default function Onboarding() {
             Your tip page: <span className="font-mono text-ink">ownstream.in/@{handle}</span>
           </p>
         )}
-        <Button variant="ember" className="w-full py-3.5 text-[15px] font-semibold" disabled={busy || handle.length < 3}>
+        <Button className="btn-grad w-full py-3.5 text-[15px] font-semibold" disabled={busy || handle.length < 3}>
           {busy ? "Saving…" : "Continue"}
         </Button>
       </form>

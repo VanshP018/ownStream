@@ -649,13 +649,13 @@ body.overlay {
 
 /* One-time-code boxes: the box waiting for the next digit gets a soft ember ring and a blinking caret. */
 .otp-box[data-active="true"] {
-  border-color: rgb(255 122 61 / 0.55);
-  box-shadow: 0 0 0 4px rgb(255 122 61 / 0.12);
+  border-color: rgb(255 180 162 / 0.6);
+  box-shadow: 0 0 0 4px rgb(255 180 162 / 0.12);
 }
 .otp-caret {
   width: 1.5px;
   height: 1.6rem;
-  background: var(--color-brand);
+  background: #ffb4a2;
   animation: otp-blink 1s steps(1) infinite;
 }
 @keyframes otp-blink {
@@ -710,4 +710,21 @@ body.overlay {
 }
 @media (prefers-reduced-motion: reduce) {
   .obs-meter { animation: none; transform: scaleX(0.6); }
+}
+
+/* Sign-in / onboarding card (components/auth-shell.tsx): dark glass, with the GlowCard lights in the site's
+   peach and periwinkle instead of the dashboard's ember. */
+.auth-card {
+  border: 1px solid rgb(255 255 255 / 0.09);
+  background: linear-gradient(180deg, rgb(20 20 23 / 0.82), rgb(10 10 11 / 0.88));
+  backdrop-filter: blur(20px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 40px 120px -40px rgb(0 0 0 / 0.9);
+}
+.auth-card .card-fx-light {
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgb(255 180 162 / 0.09), rgb(192 206 242 / 0.03) 40%, transparent 65%);
+}
+.auth-card .card-fx-ring {
+  background:
+    radial-gradient(260px circle at var(--mx) var(--my), rgb(254 234 225 / calc(0.8 * var(--fx-hot))), transparent 60%),
+    conic-gradient(from var(--fx-angle), transparent 0 70%, rgb(255 180 162 / 0.6) 83%, rgb(192 206 242 / 0.7) 89%, transparent 95%);
 }

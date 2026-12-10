@@ -72,10 +72,10 @@ export default function Login() {
     <AuthShell>
       {step === "email" ? (
         <>
-          <span className="eyebrow">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand" /> Creator account
+          <span className="card-site inline-flex items-center gap-2 rounded-full px-3 py-1 text-[13px] text-muted">
+            <span className="h-1.5 w-1.5 rounded-full bg-[linear-gradient(135deg,#feeae1,#c0cef2)]" /> Creator account
           </span>
-          <h1 className="mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.035em] text-ink">Sign in or sign up</h1>
+          <h1 className="mt-5 text-[2rem] leading-tight font-light tracking-[-0.035em] title-sheen">Sign in or sign up</h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted">
             Use your email. We&rsquo;ll send a 6-digit code, so there&rsquo;s no password to remember.
           </p>
@@ -83,7 +83,7 @@ export default function Login() {
           <form onSubmit={requestCode} className="mt-8 space-y-4">
             <label className="block space-y-2">
               <span className="text-sm text-ink/90">Email address</span>
-              <span className="flex items-center gap-3 rounded-2xl border border-line bg-white/[0.03] px-4 transition focus-within:border-brand/50 focus-within:bg-white/[0.05] focus-within:ring-4 focus-within:ring-brand/10">
+              <span className="flex items-center gap-3 rounded-2xl border border-line bg-white/[0.03] px-4 transition focus-within:border-[#ffb4a2]/50 focus-within:bg-white/[0.05] focus-within:ring-4 focus-within:ring-[#ffb4a2]/10">
                 <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
                   <rect x="2.5" y="4.5" width="15" height="11" rx="2.5" />
                   <path d="m3.5 6 6.5 4.5L16.5 6" strokeLinejoin="round" />
@@ -101,7 +101,7 @@ export default function Login() {
               </span>
             </label>
             <ErrorText>{error}</ErrorText>
-            <Button className="group w-full py-3.5 text-[15px] font-semibold" disabled={busy}>
+            <Button className="btn-grad group w-full py-3.5 text-[15px] font-semibold" disabled={busy}>
               {busy ? "Sending code…" : "Continue with email"}
               {!busy && <Arrow />}
             </Button>
@@ -140,7 +140,7 @@ export default function Login() {
             </svg>
             Change email
           </button>
-          <h1 className="mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.035em] text-ink">Check your inbox</h1>
+          <h1 className="mt-5 text-[2rem] leading-tight font-light tracking-[-0.035em] title-sheen">Check your inbox</h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted">
             Enter the 6-digit code we sent to
             <span className="block truncate font-medium text-ink">{email}</span>
@@ -154,7 +154,7 @@ export default function Login() {
             )}
             <OtpInput value={code} onChange={setCode} />
             <ErrorText>{error}</ErrorText>
-            <Button className="group w-full py-3.5 text-[15px] font-semibold" disabled={busy || code.length !== 6}>
+            <Button className="btn-grad group w-full py-3.5 text-[15px] font-semibold" disabled={busy || code.length !== 6}>
               {busy ? "Checking…" : "Verify and continue"}
               {!busy && <Arrow />}
             </Button>
@@ -165,7 +165,7 @@ export default function Login() {
             {wait > 0 ? (
               <span className="text-faint tabular-nums">resend in {wait}s</span>
             ) : (
-              <button type="button" onClick={resend} className="font-medium text-brand hover:text-brand-2">
+              <button type="button" onClick={resend} className="font-medium text-[#ffb4a2] hover:text-[#feeae1]">
                 resend the code
               </button>
             )}

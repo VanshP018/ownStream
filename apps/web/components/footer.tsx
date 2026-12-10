@@ -50,7 +50,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             ["/contact", "Contact us"],
           ])}
         </div>
-        <div className="border-t border-line px-8 py-5 text-center text-xs text-faint sm:px-12">
+        <div className="px-8 py-5 text-center text-xs text-faint sm:px-12">
           © {new Date().getFullYear()} ownStream · Payments processed by a licensed payment aggregator
         </div>
         {/* Giant watermark wordmark */}

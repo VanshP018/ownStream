@@ -4,26 +4,24 @@ import { Footer } from "./footer";
 import { GlowCard } from "./glow-card";
 import { Logo } from "./logo";
 import { PAY_APPS, PayLogo } from "./pay-logos";
+import { ShaderBg } from "./landing/shader-bg";
 
-/** Layout for sign-in and onboarding: the glowing form card, centred, with the UPI apps viewers pay with below it. */
-export function AuthShell({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "ember" }) {
+/** Layout for sign-in and onboarding, in the landing page's theme: soft animated light behind a dark glass
+ *  card (with a peach light circling its edge), and the UPI apps viewers pay with below it. */
+export function AuthShell({ children }: { children: ReactNode; tone?: "neutral" | "ember" }) {
   return (
-    <>
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="auth-grid absolute inset-0" />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              tone === "ember"
-                ? "radial-gradient(40% 45% at 25% 20%, rgb(255 122 61 / 0.13), transparent 70%), radial-gradient(35% 40% at 85% 85%, rgb(255 196 107 / 0.06), transparent 70%)"
-                : "radial-gradient(40% 45% at 25% 15%, rgb(255 255 255 / 0.06), transparent 70%), radial-gradient(40% 45% at 80% 70%, rgb(255 122 61 / 0.10), transparent 70%)",
-          }}
-        />
+    <div className="theme-site min-h-dvh">
+      <div aria-hidden className="site-grain" />
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0"
+        style={{ maskImage: "linear-gradient(180deg, #000 40%, transparent 95%)", WebkitMaskImage: "linear-gradient(180deg, #000 40%, transparent 95%)" }}
+      >
+        <ShaderBg intensity={0.42} />
       </div>
 
-      <div className="flex min-h-dvh flex-col">
-        <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-6 sm:px-8">
+      <div className="relative z-10 flex min-h-dvh flex-col">
+        <header className="mx-auto flex w-full max-w-[90rem] items-center justify-between px-4 pt-5 sm:px-8 lg:px-12">
           <Logo />
           <Link href="/" className="group inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-ink">
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
@@ -34,13 +32,13 @@ export function AuthShell({ children, tone = "neutral" }: { children: ReactNode;
         </header>
 
         <main className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-4 py-12">
-          <GlowCard tilt={false} className="glass grain relative w-full rounded-[var(--radius-panel)] p-7 sm:p-9">
+          <GlowCard tilt={false} className="auth-card relative w-full rounded-[1.6rem] p-7 sm:p-9">
             {children}
           </GlowCard>
           <div className="mt-7 flex flex-col items-center gap-3 text-center">
             <div className="flex -space-x-1.5">
               {PAY_APPS.slice(0, 6).map((app) => (
-                <span key={app.name} className="grid h-9 w-9 place-items-center rounded-full bg-white ring-[3px] ring-bg">
+                <span key={app.name} className="grid h-9 w-9 place-items-center rounded-full bg-white ring-[3px] ring-[#0a0a0b]">
                   <PayLogo app={app} />
                 </span>
               ))}
@@ -51,6 +49,6 @@ export function AuthShell({ children, tone = "neutral" }: { children: ReactNode;
 
         <Footer compact />
       </div>
-    </>
+    </div>
   );
 }

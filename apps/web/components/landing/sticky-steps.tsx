@@ -2,9 +2,8 @@
 
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { TipPageMock } from "../tip-page-mock";
 import { EASE } from "./motion";
-import { LiveVisual, ObsVisual } from "./stream-visuals";
+import { LiveVisual, ObsVisual, StepFrame, TipVisual } from "./stream-visuals";
 
 const STEPS = [
   {
@@ -21,7 +20,7 @@ const STEPS = [
   },
 ];
 
-const VISUALS: ReactNode[] = [<TipPageMock key="tip" />, <ObsVisual key="obs" />, <LiveVisual key="live" />];
+const VISUALS: ReactNode[] = [<TipVisual key="tip" />, <ObsVisual key="obs" />, <LiveVisual key="live" />].map((v, k) => <StepFrame key={k}>{v}</StepFrame>);
 
 function Step({ i, active, lit, dotRef }: { i: number; active: boolean; lit: boolean; dotRef: (el: HTMLSpanElement | null) => void }) {
   const s = STEPS[i]!;
@@ -103,24 +102,22 @@ export function StickySteps() {
   return (
     <div className="grid gap-x-20 lg:grid-cols-2">
       <div className="hidden lg:block">
-        <div className="sticky top-0 grid h-screen items-center">
-          {/* All visuals share one grid cell, so the outgoing and incoming ones crossfade instead of queueing. */}
-          <AnimatePresence initial={false}>
+        <div className="sticky top-0 flex h-screen items-center justify-center">
+          <AnimatePresence mode="wait">
             <motion.div
               key={shown}
               className="w-full"
-              style={{ gridArea: "1 / 1" }}
-              initial={{ opacity: 0, y: 24, scale: 0.97, filter: "blur(8px)" }}
+              initial={{ opacity: 0, y: 40, scale: 0.96, filter: "blur(10px)" }}
               animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -16, scale: 0.98, filter: "blur(8px)" }}
-              transition={{ duration: 0.45, ease: EASE }}
+              exit={{ opacity: 0, y: -30, scale: 0.98, filter: "blur(10px)" }}
+              transition={{ duration: 0.7, ease: EASE }}
             >
               {VISUALS[shown]}
             </motion.div>
           </AnimatePresence>
         </div>
       </div>
-      <div ref={list} className="relative pl-12 lg:my-[11vh]">
+      <div ref={list} className="relative min-w-0 pl-12 lg:my-[11vh]">
         <div ref={rail} aria-hidden className="absolute left-[6.5px] w-[2px] rounded-full bg-white/[0.08]" style={{ top: geo.top, height: geo.height }}>
           <motion.div className="absolute inset-0 origin-top rounded-full bg-[linear-gradient(180deg,#feeae1,#ffb4a2_50%,#c0cef2)] shadow-[0_0_12px_rgb(254_234_225/0.5)]" style={{ scaleY: fill }} />
           <motion.span

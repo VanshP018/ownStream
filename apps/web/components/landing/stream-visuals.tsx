@@ -2,10 +2,48 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MediaArt } from "../media";
 import { StyledQr } from "../styled-qr";
 import { EASE } from "./motion";
+
+/** Every step visual is drawn on the same fixed 600×520 canvas, then scaled to the column, so all three are
+ *  exactly the same size wherever they appear. */
+const W = 600;
+const H = 520;
+const FRAME_SHADOW = "0 40px 100px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(0 0 0 / 0.6)";
+
+export function StepFrame({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setK(Math.min(1, el.clientWidth / W)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    // The canvas is absolutely positioned so its fixed 600px width never stretches the layout; only its
+    // scaled size shows (and its shadow isn't clipped).
+    <div ref={ref} className="relative mx-auto w-full" style={{ maxWidth: W, height: H * k }}>
+      <div className="absolute top-0 left-0" style={{ width: W, height: H, transform: `scale(${k})`, transformOrigin: "top left" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TitleBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex shrink-0 items-center gap-1.5 border-b border-black/50 bg-[#25272d] px-3 py-2.5">
+      <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
+      <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
+      <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
+      <span className="absolute inset-x-0 flex justify-center text-[10.5px] text-white/55">{children}</span>
+    </div>
+  );
+}
 
 /* Photo: Yan Krukov on Pexels (Pexels License, free for commercial use). */
 const STREAMER = "/demo/streamer.jpg";
@@ -69,9 +107,9 @@ const Globe = () => (
   </svg>
 );
 
-function Dock({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
+function Dock({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={`${wide ? "hidden sm:flex" : "flex"} min-w-0 flex-col overflow-hidden rounded-[3px] bg-[#272930]`}>
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-[3px] bg-[#272930]">
       <p className="border-b border-black/40 bg-[#2f323a] px-2 py-1 text-[9px] font-medium text-white/70">{title}</p>
       <div className="flex-1 p-1">{children}</div>
     </div>
@@ -86,20 +124,11 @@ export function ObsVisual() {
     { name: "Game Capture", icon: <Eye />, fresh: false },
   ];
   return (
-    <div
-      className="mx-auto w-full max-w-[600px] overflow-hidden rounded-xl border border-[#3a3d46] bg-[#1d1e23] text-white"
-      style={{ boxShadow: "0 40px 100px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(0 0 0 / 0.6)" }}
-    >
-      {/* Title bar */}
-      <div className="relative flex items-center gap-1.5 border-b border-black/50 bg-[#25272d] px-3 py-2">
-        <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-        <span className="absolute inset-x-0 text-center text-[10px] text-white/55">OBS 31.0.2 - Profile: Arjun - Scenes: Gaming</span>
-      </div>
+    <div className="flex flex-col overflow-hidden rounded-xl border border-[#3a3d46] bg-[#1d1e23] text-white" style={{ width: W, height: H, boxShadow: FRAME_SHADOW }}>
+      <TitleBar>OBS 31.0.2 - Profile: Arjun - Scenes: Gaming</TitleBar>
 
       {/* Preview canvas */}
-      <div className="bg-[#141518] p-2">
+      <div className="shrink-0 bg-[#141518] p-2">
         <div className="relative aspect-video overflow-hidden bg-black">
           <Image src={STREAMER} alt="" fill sizes="600px" className="object-cover" priority={false} />
           {/* The alert source, selected: OBS draws a red transform box with handles */}
@@ -123,8 +152,8 @@ export function ObsVisual() {
       </div>
 
       {/* Docks */}
-      <div className="grid grid-cols-2 gap-1 px-1 pb-1 sm:grid-cols-[0.8fr_1.25fr_1.25fr_0.9fr]">
-        <Dock title="Scenes" wide>
+      <div className="grid min-h-0 flex-1 grid-cols-[0.8fr_1.25fr_1.25fr_0.9fr] gap-1 px-1 pb-1">
+        <Dock title="Scenes">
           {["Gaming", "Just Chatting", "BRB"].map((s, i) => (
             <p key={s} className={`truncate rounded-[2px] px-1.5 py-[3px] text-[9px] ${i === 0 ? "bg-[#3b5bab] text-white" : "text-white/65"}`}>
               {s}
@@ -165,7 +194,7 @@ export function ObsVisual() {
             </div>
           ))}
         </Dock>
-        <Dock title="Controls" wide>
+        <Dock title="Controls">
           <p className="mb-[3px] rounded-[2px] bg-[#3b5bab] px-1.5 py-[3px] text-center text-[8.5px] text-white">Stop Streaming</p>
           {["Start Recording", "Studio Mode", "Settings"].map((b) => (
             <p key={b} className="mb-[3px] truncate rounded-[2px] bg-[#3a3d46] px-1.5 py-[3px] text-center text-[8.5px] text-white/80">
@@ -176,12 +205,12 @@ export function ObsVisual() {
       </div>
 
       {/* Status bar */}
-      <div className="flex items-center justify-end gap-3 border-t border-black/50 bg-[#25272d] px-3 py-1 font-mono text-[8.5px] text-white/50">
+      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-black/50 bg-[#25272d] px-3 py-1.5 font-mono text-[8.5px] text-white/50">
         <span className="flex items-center gap-1">
           <span className="h-1.5 w-1.5 bg-[#3ecf8e]" /> LIVE 00:42:17
         </span>
-        <span className="hidden sm:inline">REC 00:00:00</span>
-        <span className="hidden sm:inline">CPU 3.1%</span>
+        <span>REC 00:00:00</span>
+        <span>CPU 3.1%</span>
         <span>60.00 / 60.00 FPS</span>
       </div>
     </div>
@@ -200,74 +229,86 @@ const CHAT = [
 export function LiveVisual() {
   const i = useCycle(TIPS.length, 3200);
   const tip = TIPS[i]!;
+  const [raised, setRaised] = useState(7140);
+  useEffect(() => setRaised((r) => (r > 9000 ? 7140 : r + Number(tip.amount.replace(/\D/g, "")))), [tip]);
   return (
-    <div
-      className="mx-auto w-full max-w-[600px] overflow-hidden rounded-xl border border-white/10 bg-[#0f0f11] text-white"
-      style={{ boxShadow: "0 40px 100px -30px rgb(0 0 0 / 0.9)" }}
-    >
-      <div className="grid sm:grid-cols-[1fr_150px]">
-        <div className="min-w-0">
-          {/* Player */}
-          <div className="relative aspect-video overflow-hidden bg-black">
-            <Image src={STREAMER} alt="A streamer live on camera with a viewer's tip alert on screen" fill sizes="450px" className="object-cover" />
-            <div className="absolute top-2 left-2 flex items-center gap-1.5 text-[9px] font-semibold">
-              <span className="flex items-center gap-1 rounded-[3px] bg-red-600 px-1.5 py-[2px]">
-                <span className="live-dot h-1 w-1 rounded-full bg-white" /> LIVE
-              </span>
-              <span className="rounded-[3px] bg-black/60 px-1.5 py-[2px] tabular-nums">1,284</span>
-            </div>
-            <div className="absolute top-[14%] left-[4%] w-[44%]">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, y: 14, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.96 }}
-                  transition={{ duration: 0.5, ease: EASE }}
-                >
-                  <Alert tip={tip} />
-                </motion.div>
-              </AnimatePresence>
-            </div>
-            <div className="absolute right-[3%] bottom-[16%]">
-              <QrWidget />
-            </div>
-            {/* Player controls */}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2.5 pt-5 pb-1.5">
-              <div className="h-[2px] rounded-full bg-red-600" />
-              <div className="mt-1.5 flex items-center gap-2.5 text-white/90">
-                <svg viewBox="0 0 16 16" className="h-3 w-3" fill="currentColor" aria-hidden>
-                  <rect x="3" y="2" width="3.5" height="12" rx="1" />
-                  <rect x="9.5" y="2" width="3.5" height="12" rx="1" />
-                </svg>
-                <svg viewBox="0 0 16 16" className="h-3 w-3" fill="currentColor" aria-hidden>
-                  <path d="M2 6h3l4-3.5v11L5 10H2z" />
-                  <path d="M11 5.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" strokeWidth="1.4" fill="none" />
-                </svg>
-                <span className="flex items-center gap-1 text-[9px] font-medium">
-                  <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Live
-                </span>
-                <span className="ml-auto text-[9px] text-white/70">1080p60</span>
-              </div>
-            </div>
+    <div className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0f0f11] text-white" style={{ width: W, height: H, boxShadow: FRAME_SHADOW }}>
+      {/* Player */}
+      <div className="relative shrink-0 overflow-hidden bg-black" style={{ height: 338 }}>
+        <Image src={STREAMER} alt="A streamer live on camera with a viewer's tip alert on screen" fill sizes="600px" className="object-cover" />
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-semibold">
+          <span className="flex items-center gap-1 rounded-[3px] bg-red-600 px-1.5 py-[2px]">
+            <span className="live-dot h-1 w-1 rounded-full bg-white" /> LIVE
+          </span>
+          <span className="rounded-[3px] bg-black/60 px-1.5 py-[2px] tabular-nums">1,284 watching</span>
+        </div>
+        <div className="absolute top-[13%] left-[4%] w-[40%]">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 14, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
+              transition={{ duration: 0.5, ease: EASE }}
+            >
+              <Alert tip={tip} />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <div className="absolute right-[3%] bottom-[15%]">
+          <QrWidget />
+        </div>
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pt-6 pb-2">
+          <div className="h-[3px] rounded-full bg-red-600" />
+          <div className="mt-2 flex items-center gap-3 text-white/90">
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+              <rect x="3" y="2" width="3.5" height="12" rx="1" />
+              <rect x="9.5" y="2" width="3.5" height="12" rx="1" />
+            </svg>
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+              <path d="M2 6h3l4-3.5v11L5 10H2z" />
+              <path d="M11 5.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" strokeWidth="1.4" fill="none" />
+            </svg>
+            <span className="flex items-center gap-1 text-[10px] font-medium">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> Live
+            </span>
+            <span className="ml-auto text-[10px] text-white/70">1080p60</span>
           </div>
-          {/* Channel row */}
-          <div className="flex items-center gap-2.5 px-3 py-2.5">
-            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-red-600">
-              <Image src={STREAMER} alt="" fill sizes="32px" className="object-cover object-[62%_30%] scale-[2.4]" />
+        </div>
+      </div>
+
+      {/* Below the player: channel + tip goal, and live chat */}
+      <div className="grid min-h-0 flex-1 grid-cols-[1fr_230px]">
+        <div className="flex flex-col justify-between p-4">
+          <div className="flex items-center gap-3">
+            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full ring-2 ring-red-600">
+              <Image src={STREAMER} alt="" fill sizes="40px" className="scale-[2.4] object-cover object-[62%_30%]" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[12px] font-semibold">Ranked grind till Conqueror 🔥 | !tip</p>
-              <p className="text-[10px] text-white/50">Arjun Plays · 1.2K watching</p>
+              <p className="truncate text-[13px] font-semibold">Ranked grind till Conqueror 🔥 | !tip</p>
+              <p className="text-[11px] text-white/50">Arjun Plays · BGMI</p>
+            </div>
+          </div>
+          <div>
+            <div className="flex items-baseline justify-between text-[11px]">
+              <span className="text-white/60">Tip goal · new mic</span>
+              <span className="font-semibold tabular-nums">
+                ₹{raised.toLocaleString("en-IN")} <span className="font-normal text-white/40">/ ₹10,000</span>
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <motion.div
+                className="h-full rounded-full"
+                style={{ background: "linear-gradient(90deg,#ffb4a2,#c0cef2)", boxShadow: "0 0 12px rgb(255 180 162 / 0.6)" }}
+                animate={{ width: `${raised / 100}%` }}
+                transition={{ duration: 0.9, ease: EASE }}
+              />
             </div>
           </div>
         </div>
-
-        {/* Chat */}
-        <div className="hidden flex-col border-l border-white/[0.08] bg-[#141416] sm:flex">
-          <p className="border-b border-white/[0.08] px-2.5 py-2 text-[10px] font-semibold text-white/80">Live chat</p>
-          <div className="flex flex-1 flex-col justify-end gap-1.5 overflow-hidden px-2.5 py-2 text-[9.5px] leading-snug">
-            {CHAT.map((c) => (
+        <div className="flex min-h-0 flex-col border-l border-white/[0.08] bg-[#141416]">
+          <div className="flex flex-1 flex-col justify-end gap-1.5 overflow-hidden px-3 py-2.5 text-[10.5px] leading-snug">
+            {CHAT.slice(1).map((c) => (
               <p key={c.u}>
                 <span className="font-semibold" style={{ color: c.c }}>
                   {c.u}
@@ -283,17 +324,101 @@ export function LiveVisual() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.5, ease: EASE }}
-                className="rounded-md p-1.5 text-black"
+                className="rounded-md px-2 py-1.5 text-black"
                 style={{ background: "linear-gradient(135deg,#feeae1,#ffb4a2 55%,#c0cef2)" }}
               >
-                <p className="text-[9.5px] font-bold">
+                <p className="text-[10.5px] font-bold">
                   {tip.name} · {tip.amount}
                 </p>
-                <p className="text-[9px] text-black/75">{tip.msg}</p>
+                <p className="text-[10px] text-black/75">{tip.msg}</p>
               </motion.div>
             </AnimatePresence>
           </div>
-          <p className="m-2 rounded-full bg-white/[0.06] px-2.5 py-1.5 text-[9px] text-white/35">Chat…</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────── Step 1: the creator's tip page ───────────── */
+
+const PICKS = ["gif-vibe", "gif-hype", "gif-omg", "gif-clap"];
+
+export function TipVisual() {
+  return (
+    <div className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0f0f11] text-white" style={{ width: W, height: H, boxShadow: FRAME_SHADOW }}>
+      <div className="flex shrink-0 items-center gap-3 border-b border-black/50 bg-[#25272d] px-3 py-2">
+        <span className="flex gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
+        </span>
+        <span className="mx-auto flex w-64 items-center justify-center gap-1.5 rounded-md bg-black/30 px-3 py-1 font-mono text-[10.5px] text-white/60">
+          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          ownstream.in/@arjun
+        </span>
+        <span className="w-[42px]" />
+      </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-[210px_1fr]">
+        {/* Creator */}
+        <div className="flex flex-col border-r border-white/[0.08] bg-[#121214] p-5">
+          <div className="relative h-16 w-16 overflow-hidden rounded-full ring-2 ring-red-600 ring-offset-2 ring-offset-[#121214]">
+            <Image src={STREAMER} alt="" fill sizes="64px" className="scale-[2.4] object-cover object-[62%_30%]" />
+          </div>
+          <p className="mt-3 text-[17px] font-semibold tracking-tight">Arjun Plays</p>
+          <p className="text-[12px] text-white/50">@arjun · BGMI & horror</p>
+          <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-red-600/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-red-500">
+            <span className="live-dot h-1.5 w-1.5 rounded-full bg-red-500" /> LIVE now
+          </span>
+          <p className="mt-6 text-[10.5px] font-medium tracking-wide text-white/40 uppercase">Recent tips</p>
+          <ul className="mt-2 space-y-2.5">
+            {TIPS.map((t, k) => (
+              <motion.li
+                key={t.name}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.3 + k * 0.12, duration: 0.6, ease: EASE }}
+                className="flex items-center gap-2"
+              >
+                <MediaArt id={t.art} className="h-7 w-7 shrink-0" />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[11.5px] font-medium">
+                    {t.name} <span style={{ color: "#ffb4a2" }}>{t.amount}</span>
+                  </span>
+                  <span className="block truncate text-[10px] text-white/45">{t.msg}</span>
+                </span>
+              </motion.li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Tip form */}
+        <div className="flex flex-col p-5">
+          <p className="text-[17px] font-semibold tracking-tight">Send a tip</p>
+          <p className="text-[11.5px] text-white/50">Shows on stream in about a second</p>
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {["₹50", "₹100", "₹200", "₹500"].map((a, k) => (
+              <span key={a} className={`rounded-lg py-2 text-center text-[13px] font-semibold ${k === 3 ? "bg-white text-black" : "bg-white/[0.06] text-white/80"}`}>
+                {a}
+              </span>
+            ))}
+          </div>
+          <p className="mt-3.5 text-[11px] text-white/50">Your name</p>
+          <p className="mt-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[13px]">Rahul</p>
+          <p className="mt-3.5 text-[11px] text-white/50">Pick a GIF</p>
+          <div className="mt-1.5 grid grid-cols-4 gap-2">
+            {PICKS.map((g, k) => (
+              <span key={g} className={`relative rounded-lg ${k === 1 ? "ring-2 ring-[#ffb4a2] ring-offset-2 ring-offset-[#0f0f11]" : "opacity-70"}`}>
+                <MediaArt id={g} className="block h-auto w-full" />
+              </span>
+            ))}
+          </div>
+          <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[13px]">GG! Keep it up 🔥</p>
+          <div className="btn-grad mt-auto rounded-full py-2.5 text-center text-[13px] font-semibold">Pay ₹500 with any UPI app</div>
         </div>
       </div>
     </div>
