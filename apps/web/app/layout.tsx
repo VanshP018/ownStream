@@ -1,12 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Serif, JetBrains_Mono, Onest } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { DESCRIPTION, KEYWORDS, SITE_NAME, SITE_URL, TAGLINE } from "@/lib/site";
 
 // Self-hosted at build time by next/font (no runtime request to Google; CSP stays 'self').
-const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap" });
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif-face", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-face", display: "swap" });
+const sans = Geist({ subsets: ["latin"], variable: "--font-sans-face", display: "swap" });
+// General Sans (Fontshare, free for commercial use): the marketing site's typeface.
+const general = localFont({
+  src: [
+    { path: "./fonts/GeneralSans-300.woff2", weight: "300", style: "normal" },
+    { path: "./fonts/GeneralSans-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/GeneralSans-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/GeneralSans-600.woff2", weight: "600", style: "normal" },
+  ],
+  variable: "--font-general-face",
+  display: "swap",
+});
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono-face", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -32,7 +43,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={`${onest.variable} ${serif.variable} ${mono.variable}`}>
+    <html lang="en-IN" className={`${sans.variable} ${general.variable} ${mono.variable}`}>
       <body className="min-h-dvh font-sans antialiased">{children}</body>
     </html>
   );
