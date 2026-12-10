@@ -53,7 +53,7 @@ export const StyledQr = forwardRef<SVGSVGElement, { value: string; className?: s
         ))}
         <g transform={`translate(${size / 2} ${size / 2})`}>
           <rect x={-3.6} y={-3.6} width={7.2} height={7.2} rx={1.8} fill="#fff" />
-          <rect x={-2.8} y={-2.8} width={5.6} height={5.6} rx={1.4} fill="#ff7a3d" />
+          <rect x={-2.8} y={-2.8} width={5.6} height={5.6} rx={1.4} fill="#ffb4a2" />
           <text x={0} y={1.25} textAnchor="middle" fontSize={3.4} fontWeight={800} fill="#0b0b0b" fontFamily="system-ui, sans-serif">
             ₹
           </text>

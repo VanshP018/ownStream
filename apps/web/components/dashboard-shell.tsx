@@ -8,7 +8,6 @@ import type { Me } from "@/lib/me";
 import { GUIDES } from "@/lib/guides";
 import { IconChannels, IconClose, IconHome, IconLogout, IconMenu, IconPlug, IconSettings, IconWallet } from "./icons";
 import { Logo } from "./logo";
-import { Backdrop } from "./shell";
 
 const MAIN_NAV = [
   { href: "/dashboard", label: "Dashboard", icon: IconHome },
@@ -37,10 +36,10 @@ export function DashboardShell({ me, children }: { me: Me; children: ReactNode }
   }, [open]);
 
   return (
-    <>
-      <Backdrop />
+    <div className="theme-site theme-dash min-h-dvh">
+      <DashBackground />
 
-      <aside className="dash-type fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-line bg-bg/80 backdrop-blur-xl lg:block">
+      <aside className="dash-type fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-white/[0.06] bg-[#0a0a0b]/70 backdrop-blur-xl lg:block">
         <Sidebar me={me} />
       </aside>
 
@@ -48,7 +47,7 @@ export function DashboardShell({ me, children }: { me: Me; children: ReactNode }
         aria-label="Open menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="fixed top-3 left-3 z-40 grid h-10 w-10 place-items-center rounded-xl border border-line bg-bg/80 text-ink backdrop-blur lg:hidden"
+        className="card-site fixed top-3 left-3 z-40 grid h-10 w-10 place-items-center rounded-xl text-ink lg:hidden"
       >
         <IconMenu className="h-5 w-5" />
       </button>
@@ -58,7 +57,7 @@ export function DashboardShell({ me, children }: { me: Me; children: ReactNode }
         aria-hidden
       />
       <aside
-        className={`dash-type fixed inset-y-0 left-0 z-50 w-[min(290px,85vw)] border-r border-line bg-bg transition-transform duration-300 ease-out lg:hidden ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`dash-type fixed inset-y-0 left-0 z-50 w-[min(290px,85vw)] border-r border-white/[0.06] bg-[#0a0a0b] transition-transform duration-300 ease-out lg:hidden ${open ? "translate-x-0" : "-translate-x-full"}`}
         aria-hidden={!open}
         inert={!open}
       >
@@ -72,7 +71,17 @@ export function DashboardShell({ me, children }: { me: Me; children: ReactNode }
         <Sidebar me={me} />
       </aside>
 
-      <div className="dash-type lg:pl-64">{children}</div>
+      <div className="dash-type relative lg:pl-64">{children}</div>
+    </div>
+  );
+}
+
+/** Soft peach and periwinkle light at the top of the page plus the site's film grain. */
+function DashBackground() {
+  return (
+    <>
+      <div aria-hidden className="dash-glow pointer-events-none fixed inset-0" />
+      <div aria-hidden className="site-grain" />
     </>
   );
 }
@@ -83,10 +92,11 @@ function NavLink({ href, label, icon: Icon }: { href: string; label: string; ico
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${active ? "bg-white/[0.06] text-ink" : "text-muted hover:bg-white/[0.03] hover:text-ink"}`}
+      className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${active ? "card-site text-ink" : "border border-transparent text-muted hover:bg-white/[0.03] hover:text-ink"}`}
     >
-      <Icon className="h-[18px] w-[18px]" />
+      <Icon className={`h-[18px] w-[18px] ${active ? "text-brand" : ""}`} />
       {label}
+      {active && <span aria-hidden className="ml-auto h-1.5 w-1.5 rounded-full bg-brand shadow-[0_0_10px_var(--color-brand)]" />}
     </Link>
   );
 }
@@ -98,7 +108,7 @@ function GuideLink({ href, label }: { href: string; label: string }) {
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`block rounded-lg py-1.5 pr-3 pl-[42px] text-sm transition ${active ? "bg-white/[0.06] text-ink" : "text-faint hover:text-muted"}`}
+      className={`block rounded-lg py-1.5 pr-3 pl-[42px] text-sm transition ${active ? "text-brand" : "text-faint hover:text-muted"}`}
     >
       {label}
     </Link>
@@ -129,7 +139,7 @@ function Sidebar({ me }: { me: Me }) {
         <Link
           href="/dashboard/connect"
           aria-current={path === "/dashboard/connect" ? "page" : undefined}
-          className={`mt-6 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink transition ${path === "/dashboard/connect" ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"}`}
+          className={`mt-6 flex items-center gap-3 rounded-xl border px-3 py-2 text-sm text-ink transition ${path === "/dashboard/connect" ? "card-site" : "border-transparent hover:bg-white/[0.03]"}`}
         >
           <IconPlug className="h-[18px] w-[18px]" />
           How to connect
@@ -151,10 +161,10 @@ function Sidebar({ me }: { me: Me }) {
       </nav>
 
       {/* Account */}
-      <div className="flex items-center gap-3 border-t border-line px-2 pt-3 pb-1">
+      <div className="card-site flex items-center gap-3 rounded-2xl px-2.5 py-2.5">
         <span
           aria-hidden
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-2 to-brand text-sm font-semibold text-black"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#feeae1,#ffb4a2_50%,#c0cef2)] text-sm font-semibold text-black"
         >
           {(name.trim()[0] ?? "?").toUpperCase()}
         </span>
@@ -181,14 +191,14 @@ function Sidebar({ me }: { me: Me }) {
 /** Full-page loading state shown while the creator profile loads. */
 export function DashboardLoading({ label = "Loading…" }: { label?: string }) {
   return (
-    <>
-      <Backdrop />
-      <main className="grid min-h-dvh place-items-center">
+    <div className="theme-site theme-dash min-h-dvh">
+      <DashBackground />
+      <main className="relative grid min-h-dvh place-items-center">
         <span className="flex items-center gap-3 text-sm text-muted">
-          <span className="live-dot h-2 w-2 rounded-full bg-brand" /> {label}
+          <span className="h-2 w-2 animate-pulse rounded-full bg-brand" /> {label}
         </span>
       </main>
-    </>
+    </div>
   );
 }
 
@@ -197,7 +207,7 @@ export function PageHeader({ title, description, aside }: { title: string; descr
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-3xl font-medium tracking-tight text-ink">{title}</h1>
+        <h1 className="title-sheen text-4xl font-light tracking-[-0.035em] sm:text-[2.75rem]">{title}</h1>
         {description && <p className="mt-2 max-w-2xl text-base text-muted">{description}</p>}
       </div>
       {aside && <div className="flex flex-wrap items-center gap-2">{aside}</div>}

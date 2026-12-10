@@ -7,7 +7,7 @@ type Variant = "primary" | "ghost" | "danger" | "ok" | "ember";
 const variants: Record<Variant, string> = {
   // Light pill on a dark canvas: the main call to action.
   primary: "bg-ink text-black hover:bg-white shadow-[0_8px_30px_-8px_rgb(255_255_255/0.35)] btn-sheen",
-  ember: "bg-brand text-white hover:brightness-110 shadow-[0_10px_30px_-10px_rgb(255_122_61/0.7)] btn-sheen",
+  ember: "bg-brand text-black hover:brightness-105 shadow-[0_10px_30px_-10px_color-mix(in_oklab,var(--color-brand)_70%,transparent)] btn-sheen",
   ghost: "bg-white/[0.04] text-ink border border-line-strong hover:bg-white/[0.08] hover:border-white/25",
   danger: "bg-red-500/15 text-red-200 border border-red-400/25 hover:bg-red-500/25",
   ok: "bg-ok/15 text-ok border border-ok/30 hover:bg-ok/25",
@@ -60,7 +60,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`rounded-2xl border border-line bg-panel/70 p-5 sm:p-6 ${className}`}>
+    <section className={`card-site rounded-[1.4rem] p-5 sm:p-6 ${className}`}>
       {(title || action) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">

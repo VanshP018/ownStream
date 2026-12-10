@@ -55,7 +55,7 @@ export default function AppGuide() {
               <span className="text-muted">{guide.name}</span>
             </nav>
 
-            <h1 className="text-3xl font-medium tracking-tight text-ink">Connect {guide.name}</h1>
+            <h1 className="title-sheen text-4xl font-light tracking-[-0.035em] sm:text-[2.75rem]">Connect {guide.name}</h1>
             <p className="mt-3 text-base leading-relaxed text-muted">
               Show ownStream tip alerts and your QR code on stream by adding them to {guide.name} as a {guide.sourceName}.
             </p>

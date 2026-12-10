@@ -166,6 +166,22 @@ export default function Home() {
                   <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
                 </Link>
               </FadeUp>
+              {/* Trust line: who actually moves the money */}
+              <FadeUp delay={1} className="mt-6 flex items-center justify-center gap-2 text-[13px] text-faint">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#3ecf8e]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path d="M12 3 5 6v5.5c0 4.2 2.9 8 7 9.5 4.1-1.5 7-5.3 7-9.5V6z" strokeLinejoin="round" />
+                  <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Payments secured by
+                <span className="inline-flex items-center gap-1 font-medium text-ink/90">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden>
+                    <path fill="#3395FF" d="M22.436 0l-11.91 7.773-1.174 4.276 6.625-4.297L11.65 24h4.391l6.395-24zM14.26 10.098L3.389 17.166 1.564 24h9.008l3.688-13.902Z" />
+                  </svg>
+                  Razorpay
+                </span>
+                <span aria-hidden className="text-white/20">·</span>
+                RBI-licensed
+              </FadeUp>
             </div>
 
             <FadeUp delay={1} y={40}>
