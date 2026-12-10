@@ -52,6 +52,16 @@ export function Footer({ compact = false }: { compact?: boolean }) {
         </div>
         <div className="px-8 py-5 text-center text-xs text-faint sm:px-12">
           © {new Date().getFullYear()} ownStream · Payments processed by a licensed payment aggregator
+          <span className="mt-1.5 block text-[11px] text-faint/80">
+            Music: &ldquo;Voxel Revolution&rdquo; by Kevin MacLeod (
+            <a href="https://incompetech.com" className="underline underline-offset-2 hover:text-muted" rel="noopener" target="_blank">
+              incompetech.com
+            </a>
+            ), licensed under{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" className="underline underline-offset-2 hover:text-muted" rel="noopener" target="_blank">
+              CC BY 4.0
+            </a>
+          </span>
         </div>
         {/* Giant watermark wordmark */}
         <div

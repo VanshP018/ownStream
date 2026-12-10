@@ -11,6 +11,7 @@ import { CountUp, FadeUp, GrowBar, LandingMotion, ScrollFillText, WordsIn } from
 import { ShaderBg } from "@/components/landing/shader-bg";
 import { TipBelt } from "@/components/landing/tip-belt";
 import { StickySteps } from "@/components/landing/sticky-steps";
+import { SoundToggle } from "@/components/landing/sound-toggle";
 import { DESCRIPTION, FAQ, FEE_PERCENT, jsonLd, PLATFORMS as PLATFORM_NAMES, SITE_NAME, SITE_URL, STREAMING_APPS, SUPPORT_EMAIL, TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -305,7 +306,7 @@ export default function Home() {
               className="absolute inset-0 -z-10"
               style={{ maskImage: "linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent)", WebkitMaskImage: "linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent)" }}
             >
-              <ShaderBg intensity={0.6} className="rotate-180" />
+              <ShaderBg intensity={0.6} flipped />
             </div>
             <FadeUp>
               <h2 className="title-sheen mx-auto max-w-4xl text-[2.6rem] leading-[1.02] font-light tracking-[-0.04em] text-balance sm:text-7xl">
@@ -323,6 +324,7 @@ export default function Home() {
             </FadeUp>
           </section>
         </main>
+        <SoundToggle />
         <Footer />
       </LandingMotion>
     </div>

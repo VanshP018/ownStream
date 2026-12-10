@@ -20,17 +20,25 @@ const STEPS = [
   },
 ];
 
-const VISUALS: ReactNode[] = [<TipVisual key="tip" />, <ObsVisual key="obs" />, <LiveVisual key="live" />].map((v, k) => <StepFrame key={k}>{v}</StepFrame>);
+const RAW = [<TipVisual key="tip" />, <ObsVisual key="obs" />, <LiveVisual key="live" />];
+/** Each step's picture, filling its column. */
+const VISUALS: ReactNode[] = RAW.map((v, k) => <StepFrame key={k}>{v}</StepFrame>);
+
 
 function Step({ i, active, lit, dotRef }: { i: number; active: boolean; lit: boolean; dotRef: (el: HTMLSpanElement | null) => void }) {
   const s = STEPS[i]!;
+  const left = i % 2 === 1; // desktop: this step's text sits left of the line, its picture on the right
   return (
-    <div className="flex flex-col justify-center py-12 lg:min-h-[78vh] lg:py-0">
-      <div className="mb-10 lg:hidden">{VISUALS[i]}</div>
-      <motion.div animate={{ opacity: active ? 1 : 0.22 }} transition={{ duration: 0.6, ease: EASE }} className="relative max-lg:!opacity-100">
+    <div className="flex flex-col justify-center py-12 lg:grid lg:grid-cols-2 lg:items-center lg:gap-x-24 lg:py-28">
+      <div className={`mb-10 lg:row-start-1 lg:mb-0 ${left ? "lg:col-start-2" : "lg:col-start-1"}`}>{VISUALS[i]}</div>
+      <motion.div
+        animate={{ opacity: active ? 1 : 0.22 }}
+        transition={{ duration: 0.6, ease: EASE }}
+        className={`relative max-lg:!opacity-100 ${left ? "lg:col-start-1 lg:row-start-1 lg:text-right" : "lg:col-start-2 lg:row-start-1"}`}
+      >
         {/* Checkpoint on the loading line: lights up the moment the glowing head reaches it (measured, not
             guessed), with a pop, a halo, and a ring bursting outwards. */}
-        <span ref={dotRef} aria-hidden className="absolute top-0.5 -left-12 z-10 h-[15px] w-[15px]">
+        <span ref={dotRef} aria-hidden className={`absolute top-0.5 -left-12 z-10 h-[15px] w-[15px] ${left ? "lg:right-[calc(-3rem-7.5px)] lg:left-auto" : "lg:left-[calc(-3rem-7.5px)]"}`}>
           <AnimatePresence>
             {lit && (
               <motion.span
@@ -57,13 +65,13 @@ function Step({ i, active, lit, dotRef }: { i: number; active: boolean; lit: boo
         </span>
         <span className="grad-text font-mono text-sm font-semibold">0{i + 1}</span>
         <h3 className="title-sheen mt-4 text-4xl font-light tracking-[-0.035em] sm:text-5xl">{s.title}</h3>
-        <p className="mt-5 max-w-md text-lg leading-relaxed text-muted">{s.body}</p>
+        <p className={`mt-5 max-w-md text-lg leading-relaxed text-muted ${left ? "lg:ml-auto" : ""}`}>{s.body}</p>
       </motion.div>
     </div>
   );
 }
 
-/** "How it works": the visual stays pinned while three steps scroll past it, swapping as each one takes focus. */
+/** "How it works": three steps zig-zagging around a centre line; each picture stays put beside its step while the line fills past the checkpoints. */
 export function StickySteps() {
   const list = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
@@ -92,33 +100,21 @@ export function StickySteps() {
   const fill = useSpring(scrollYProgress, { stiffness: 500, damping: 50, mass: 0.2 });
   const headTop = useTransform(fill, (v) => `${v * 100}%`);
 
-  // A checkpoint lights the moment the head reaches it; the pinned visual starts changing a little before,
-  // so the new picture is already in place as the step's title arrives.
+  // A checkpoint lights the moment the head reaches it; the step it belongs to becomes the focused one.
   const [p, setP] = useState(0);
   useMotionValueEvent(fill, "change", setP);
   const litCount = geo.at.filter((a) => p >= a - 0.004).length;
-  const shown = Math.max(0, geo.at.filter((a) => p >= a - 0.12).length - 1);
+  const shown = Math.max(0, litCount - 1);
 
   return (
-    <div className="grid gap-x-20 lg:grid-cols-2">
-      <div className="hidden lg:block">
-        <div className="sticky top-0 flex h-screen items-center justify-center">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={shown}
-              className="w-full"
-              initial={{ opacity: 0, y: 40, scale: 0.96, filter: "blur(10px)" }}
-              animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -30, scale: 0.98, filter: "blur(10px)" }}
-              transition={{ duration: 0.7, ease: EASE }}
-            >
-              {VISUALS[shown]}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-      <div ref={list} className="relative min-w-0 pl-12 lg:my-[11vh]">
-        <div ref={rail} aria-hidden className="absolute left-[6.5px] w-[2px] rounded-full bg-white/[0.08]" style={{ top: geo.top, height: geo.height }}>
+    <div className="relative">
+      <div ref={list} className="relative min-w-0 pl-12 lg:pl-0">
+        <div
+          ref={rail}
+          aria-hidden
+          className="absolute left-[6.5px] w-[2px] rounded-full bg-white/[0.08] lg:left-[calc(50%-1px)]"
+          style={{ top: geo.top, height: geo.height }}
+        >
           <motion.div className="absolute inset-0 origin-top rounded-full bg-[linear-gradient(180deg,#feeae1,#ffb4a2_50%,#c0cef2)] shadow-[0_0_12px_rgb(254_234_225/0.5)]" style={{ scaleY: fill }} />
           <motion.span
             className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_3px_#ffb4a2,0_0_20px_6px_rgb(254_234_225/0.6)]"

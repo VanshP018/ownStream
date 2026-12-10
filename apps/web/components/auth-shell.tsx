@@ -5,6 +5,7 @@ import { GlowCard } from "./glow-card";
 import { Logo } from "./logo";
 import { PAY_APPS, PayLogo } from "./pay-logos";
 import { ShaderBg } from "./landing/shader-bg";
+import { SoundToggle } from "./landing/sound-toggle";
 
 /** Layout for sign-in and onboarding, in the landing page's theme: soft animated light behind a dark glass
  *  card (with a peach light circling its edge), and the UPI apps viewers pay with below it. */
@@ -48,7 +49,11 @@ export function AuthShell({ children }: { children: ReactNode; tone?: "neutral" 
         </main>
 
         <Footer compact />
+        <p className="-mt-5 pb-6 text-center text-[11px] text-faint/70">
+          Music: &ldquo;Voxel Revolution&rdquo; by Kevin MacLeod (incompetech.com), CC BY 4.0
+        </p>
       </div>
+      <SoundToggle />
     </div>
   );
 }

@@ -740,3 +740,17 @@ body.overlay {
     radial-gradient(40% 35% at 30% 0%, rgb(255 180 162 / 0.10), transparent 70%),
     radial-gradient(35% 35% at 95% 10%, rgb(192 206 242 / 0.08), transparent 70%);
 }
+
+/* Landing sound switch (components/landing/sound-toggle.tsx): equaliser bars bouncing while music plays. */
+.sound-bar {
+  transform-origin: bottom;
+  animation: sound-bar 0.9s ease-in-out infinite alternate;
+}
+@keyframes sound-bar {
+  0% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+  100% { transform: scaleY(0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-bar { animation: none; }
+}
