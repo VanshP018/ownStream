@@ -191,11 +191,11 @@ export default function Dashboard() {
                 prev={prev?.netMinor}
                 money
                 highlight
-                note={`After ${fee} gateway + platform charges`}
+                note={`After one flat ${fee} fee, all-inclusive`}
               />
             </div>
             <p className="mt-3 text-xs text-muted">
-              Amount receivable is what you get after {fee} gateway + platform charges on each tip
+              Amount receivable is what you get after one flat {fee} fee on each tip. It covers both gateway and platform charges; nothing else is deducted
               {totals && totals.feeMinor > 0 ? ` (${formatMoney(totals.feeMinor)} in this period)` : ""}.
             </p>
 

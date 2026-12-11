@@ -96,10 +96,10 @@ export default function Payouts() {
                 <p className="mt-1.5 text-xs text-muted tabular-nums">
                   {formatMoney(summary.availableGrossMinor)} received from {summary.availableTips} tip{summary.availableTips === 1 ? "" : "s"}
                   <span className="text-faint"> − </span>
-                  {formatMoney(summary.availableFeeMinor)} gateway + platform charges ({feePercent(me.platformFeeBps)})
+                  {formatMoney(summary.availableFeeMinor)} flat {feePercent(me.platformFeeBps)} fee (gateway + platform, all-inclusive)
                 </p>
               ) : (
-                <p className="mt-1.5 text-xs text-faint">New tips appear here after {feePercent(me.platformFeeBps)} gateway + platform charges.</p>
+                <p className="mt-1.5 text-xs text-faint">New tips appear here after one flat {feePercent(me.platformFeeBps)} fee, gateway and platform charges included. Nothing else is deducted.</p>
               )}
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -194,7 +194,7 @@ export default function Payouts() {
           <Card title="How payouts work">
             <ol className="space-y-4 text-sm text-muted">
               {[
-                ["Tips are held safely", `${feePercent(me.platformFeeBps)} of each tip covers gateway + platform charges. The rest goes to your own account at Razorpay; ownStream never holds your money.`],
+                ["Tips are held safely", `${feePercent(me.platformFeeBps)} of each tip covers all gateway and platform charges, with no extra fees on top. The rest goes to your own account at Razorpay; ownStream never holds your money.`],
                 ["Withdraw any time", "One tap sends everything available to your bank. There's no minimum."],
                 ["Arrives in about 2 days", "Razorpay pays it out on its next settlement, usually within 2 working days."],
               ].map(([t, d], k) => (
