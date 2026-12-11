@@ -156,7 +156,7 @@ export const alertEvents = pgTable("alert_events", {
   id: uuid("id").primaryKey().defaultRandom(),
   tipId: uuid("tip_id").notNull().references(() => tips.id, { onDelete: "cascade" }),
   event: text("event").notNull(), // status transitions: paid | held | queued | shown | skipped | rejected | replayed ...
-  actor: text("actor").notNull(), // webhook | reconcile | overlay | creator | system
+  actor: text("actor").notNull(), // webhook | checkout | reconcile | overlay | creator | system
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
 

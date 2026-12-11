@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MEDIA, formatMoney, mediaById, toMinor, type MediaKind } from "@ownstream/shared";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { tier } from "@/lib/tiers";
 import { MediaArt } from "@/components/media";
@@ -39,7 +39,10 @@ type Checkout =
 
 declare global {
   interface Window {
-    Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (opts: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: "payment.failed", cb: (res: { error?: { description?: string } }) => void) => void;
+    };
     turnstile?: {
       render: (el: HTMLElement, opts: Record<string, unknown>) => string;
       reset: (id?: string) => void;
@@ -145,9 +148,25 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         description: checkout.description,
         prefill: checkout.prefill,
         theme: { color: "#ff4d6d" },
-        // The client callback is NOT trusted: the status page waits for the server-verified webhook.
-        handler: () => router.push(`/tip/${tipId}`),
+        // The server checks Razorpay's signature and confirms the capture with Razorpay itself; the
+        // webhook settles it too, so a hiccup here only means the status page waits a moment longer.
+        handler: async (res: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+          try {
+            await api("POST", `/api/tips/${tipId}/verify`, res);
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 400) {
+              setError("We couldn't verify that payment. If you were charged, contact us with your payment ID.");
+              setBusy(false);
+              return;
+            }
+          }
+          router.push(`/tip/${tipId}`);
+        },
         modal: { ondismiss: () => setBusy(false) },
+      });
+      // Checkout lets the viewer retry inside the modal, so only explain what went wrong.
+      rzp.on("payment.failed", (res) => {
+        setError(res.error?.description ? `Payment failed: ${res.error.description}` : "Payment failed. Please try again.");
       });
       rzp.open();
     } catch (err) {

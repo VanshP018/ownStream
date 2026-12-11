@@ -76,6 +76,11 @@ export class MockProvider implements PaymentProvider {
     }
   }
 
+  /** The mock gateway pays through its own simulated webhook, never through a checkout modal. */
+  verifyCheckoutSignature(): boolean {
+    return false;
+  }
+
   async fetchOrderPayment(orderId: string): Promise<OrderPaymentStatus> {
     return this.orders.get(orderId)?.state ?? { status: "pending" };
   }

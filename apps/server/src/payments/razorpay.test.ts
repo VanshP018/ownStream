@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { RazorpayProvider } from "./razorpay";
 
 const rz = () => new RazorpayProvider({ keyId: "rzp_test_x", keySecret: "secret", webhookSecret: "wh", brandName: "OwnStream", timeoutMs: 5000 });
@@ -80,5 +81,20 @@ describe("RazorpayProvider payouts (Route)", () => {
     expect(await rz().fetchTransferSettlement("trf_1")).toBe("settled");
     mockFetch({ settlement_status: "on_hold", on_hold: true });
     expect(await rz().fetchTransferSettlement("trf_1")).toBe("on_hold");
+  });
+});
+
+describe("RazorpayProvider checkout signature", () => {
+  // Razorpay's documented scheme: HMAC-SHA256(order_id + "|" + payment_id) keyed with the key secret.
+  const sign = (o: string, p: string) => createHmac("sha256", "secret").update(`${o}|${p}`).digest("hex");
+
+  it("accepts the signature Razorpay produces", () => {
+    expect(rz().verifyCheckoutSignature("order_1", "pay_1", sign("order_1", "pay_1"))).toBe(true);
+  });
+
+  it("rejects a signature for another payment, a tampered one, or garbage", () => {
+    expect(rz().verifyCheckoutSignature("order_1", "pay_2", sign("order_1", "pay_1"))).toBe(false);
+    expect(rz().verifyCheckoutSignature("order_1", "pay_1", sign("order_1", "pay_1").replace(/.$/, "0"))).toBe(false);
+    expect(rz().verifyCheckoutSignature("order_1", "pay_1", "not-hex")).toBe(false);
   });
 });

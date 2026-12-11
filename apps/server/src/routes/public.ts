@@ -52,6 +52,43 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
+  // Checkout success callback. The browser hands back Razorpay's signature; we check it, then confirm the
+  // capture with Razorpay server-to-server so amount and currency come from the gateway, never the client.
+  // Marking the tip paid goes through the same idempotent path as the webhook, so whichever arrives first
+  // wins and the other is a no-op.
+  app.post<{ Params: { id: string } }>(
+    "/api/tips/:id/verify",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return reply.code(404).send({ error: "Not found" });
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const orderId = b.razorpay_order_id;
+      const paymentId = b.razorpay_payment_id;
+      const signature = b.razorpay_signature;
+      if (typeof orderId !== "string" || typeof paymentId !== "string" || typeof signature !== "string" || !orderId || !paymentId || !signature) {
+        return reply.code(400).send({ error: "Missing payment details" });
+      }
+      const [tip] = await db.select({ orderId: tips.gatewayOrderId }).from(tips).where(eq(tips.id, req.params.id));
+      if (!tip) return reply.code(404).send({ error: "Not found" });
+      if (tip.orderId !== orderId || !ctx.provider.verifyCheckoutSignature(orderId, paymentId, signature)) {
+        return reply.code(400).send({ error: "Payment could not be verified" });
+      }
+
+      let res;
+      try {
+        res = await ctx.provider.fetchOrderPayment(orderId);
+      } catch (err) {
+        req.log.error({ err, tipId: req.params.id }, "verify: gateway lookup failed");
+        // Signature is good; the webhook or reconcile job will settle it. Let the status page wait.
+        return reply.code(202).send({ verified: true, status: "pending" });
+      }
+      if (res.status !== "paid") return { verified: true, status: res.status };
+      if (res.paymentId !== paymentId) return reply.code(400).send({ error: "Payment could not be verified" });
+      await ctx.tips.handlePaymentCaptured({ orderId, ...res }, "checkout");
+      return { verified: true, status: "paid" };
+    },
+  );
+
   // Viewer-facing status. Deliberately coarse: never reveals held/rejected (moderation is private).
   app.get<{ Params: { id: string } }>("/api/tips/:id/status", async (req, reply) => {
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return reply.code(404).send({ error: "Not found" });

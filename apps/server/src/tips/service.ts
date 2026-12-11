@@ -31,7 +31,7 @@ export class TipError extends Error {
   }
 }
 
-type Actor = "webhook" | "reconcile" | "overlay" | "creator" | "system";
+type Actor = "webhook" | "checkout" | "reconcile" | "overlay" | "creator" | "system";
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export class TipService {

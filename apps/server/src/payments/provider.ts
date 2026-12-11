@@ -84,6 +84,11 @@ export interface PaymentProvider {
   /** Throws WebhookSignatureError if the signature doesn't match. rawBody must be the exact bytes received. */
   verifyWebhook(rawBody: string, headers: Record<string, string | string[] | undefined>): WebhookEvent;
   fetchOrderPayment(orderId: string): Promise<OrderPaymentStatus>;
+  /**
+   * Checks the signature Checkout hands the browser after a successful payment:
+   * HMAC-SHA256(order_id + "|" + payment_id, key secret). Providers without a checkout modal return false.
+   */
+  verifyCheckoutSignature(orderId: string, paymentId: string, signature: string): boolean;
 
   // ── Payouts (Razorpay Route). OwnStream never holds funds: held transfers sit at the gateway. ──
   /** Creates the creator's linked account with their settlement bank. */

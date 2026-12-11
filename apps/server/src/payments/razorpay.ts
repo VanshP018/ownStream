@@ -154,6 +154,10 @@ export class RazorpayProvider implements PaymentProvider {
     return { kind: "ignored", eventId, type: body.event };
   }
 
+  verifyCheckoutSignature(orderId: string, paymentId: string, signature: string): boolean {
+    return verifyHmacSha256(this.opts.keySecret, `${orderId}|${paymentId}`, signature);
+  }
+
   async fetchOrderPayment(orderId: string): Promise<OrderPaymentStatus> {
     const res = await this.api<{ items: RazorpayPaymentEntity[] }>("GET", `/orders/${orderId}/payments`);
     const captured = res.items.find((p) => p.status === "captured");
