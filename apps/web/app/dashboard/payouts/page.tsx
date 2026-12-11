@@ -81,7 +81,7 @@ export default function Payouts() {
       <PageBody>
         <PageHeader
           title="Payouts"
-          description="Your tips are held safely by Razorpay, an RBI-licensed payment company, until you withdraw them to your bank."
+          description="Your tips are held safely by Cashfree Payments, an RBI-authorised payment company, until you withdraw them to your bank."
         />
 
         {/* Balance */}
@@ -194,9 +194,9 @@ export default function Payouts() {
           <Card title="How payouts work">
             <ol className="space-y-4 text-sm text-muted">
               {[
-                ["Tips are held safely", `${feePercent(me.platformFeeBps)} of each tip covers all gateway and platform charges, with no extra fees on top. The rest goes to your own account at Razorpay; ownStream never holds your money.`],
+                ["Tips are held safely", `${feePercent(me.platformFeeBps)} of each tip covers all gateway and platform charges, with no extra fees on top. The rest goes to your own account at Cashfree; ownStream never holds your money.`],
                 ["Withdraw any time", "One tap sends everything available to your bank. There's no minimum."],
-                ["Arrives in about 2 days", "Razorpay pays it out on its next settlement, usually within 2 working days."],
+                ["Arrives in about 2 days", "Cashfree pays it out on its next settlement, usually within 2 working days."],
               ].map(([t, d], k) => (
                 <li key={t} className="flex gap-3">
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/[0.07] text-xs text-ink">{k + 1}</span>
@@ -268,13 +268,13 @@ function BankForm({ changing, onCancel, onSaved }: { changing: boolean; onCancel
           <Field label="IFSC" hint="On your cheque book or bank app">
             <Input value={v.ifsc} onChange={set("ifsc")} maxLength={11} placeholder="HDFC0001234" className="uppercase" />
           </Field>
-          <Field label="PAN" hint="Needed by Razorpay for KYC">
+          <Field label="PAN" hint="Needed by Cashfree for KYC">
             <Input value={v.pan} onChange={set("pan")} maxLength={10} placeholder="ABCPE1234F" className="uppercase" />
           </Field>
         </div>
         <p className="text-xs text-muted">
-          Your details go straight to Razorpay to set up your payout account. ownStream keeps only the last 4 digits of your account
-          number. Razorpay then verifies the account automatically, which takes 10–15 minutes.
+          Your details go straight to Cashfree to set up your payout account. ownStream keeps only the last 4 digits of your account
+          number. Cashfree then verifies the account automatically.
         </p>
         <ErrorText>{error}</ErrorText>
         <div className="flex gap-2">

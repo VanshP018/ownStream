@@ -14,7 +14,7 @@ export function GET() {
 - How viewers pay: scan the creator's QR code or open ownstream.in/@handle, then pay with any UPI app. No account needed.
 - What happens: the supporter's name, amount and message pop up live on the stream within about a second.
 - Pricing: no monthly fee. ${FEE_PERCENT} per tip covers payment-gateway and platform charges; creators keep 95%.
-- Money: payments are processed by Razorpay, an RBI-licensed payment aggregator. ownStream never holds creator funds. Creators withdraw to their bank any time; Razorpay usually settles within 2 working days.
+- Money: payments are processed by Cashfree Payments, an RBI-authorised payment aggregator. ownStream never holds creator funds. Creators withdraw to their bank any time; Cashfree usually settles within 2 working days.
 - Safety: alerts fire only after a signed payment confirmation, so screenshots can't fake a tip. Messages are moderated (English, Hindi, Hinglish); links and phone numbers are removed.
 - Streaming apps: ${STREAMING_APPS.join(", ")} and anything with a browser source.
 - Platforms: ${PLATFORMS.join(", ")}. One QR works on all of them at once.

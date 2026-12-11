@@ -19,7 +19,7 @@ export default async function Privacy() {
       email={l.email}
       intro={<p>This policy explains what {l.entity} collects when you use ownStream and why.</p>}
       summary={[
-        "We never receive your card, UPI or bank details. Razorpay handles those.",
+        "We never receive your card, UPI or bank details. Cashfree Payments handles those.",
         "The name and message you send with a tip are shown publicly on the creator's stream.",
         "We don't sell personal data, and share it only with the providers that run the service.",
         "You can ask us to access, correct or delete your data at any time.",
@@ -30,10 +30,10 @@ export default async function Privacy() {
           <li>
             <b>Supporters:</b> the name and message you enter (shown on the creator&apos;s stream), the amount, an optional email for
             your receipt, and technical data such as IP address for fraud prevention. We do <b>not</b> receive or store your card,
-            UPI or bank details; those are handled by our payment partner Razorpay.
+            UPI or bank details; those are handled by our payment partner Cashfree Payments.
           </li>
           <li>
-            <b>Creators:</b> email address, channel name and handle, settings, payout account reference from Razorpay, the last 4
+            <b>Creators:</b> email address, channel name and handle, settings, payout account reference from Cashfree, the last 4
             digits of your payout bank account, and tip history.
           </li>
         </ul>
@@ -48,7 +48,7 @@ export default async function Privacy() {
       <Clause n={3} title="Sharing">
         <p>
           Your name and message are shown publicly on the creator&apos;s live stream. The creator sees your tip details. We share
-          data with service providers only as needed: Razorpay (payments and payouts), Cloudflare (bot protection), our email
+          data with service providers only as needed: Cashfree Payments (payments and payouts), Cloudflare (bot protection), our email
           provider (login codes), hosting and error monitoring. We do not sell personal data.
         </p>
       </Clause>

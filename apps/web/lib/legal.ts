@@ -2,7 +2,7 @@ import { connection } from "next/server";
 
 /**
  * Business details for the policy pages, read at request time so one image serves any
- * deployment. Razorpay checks these pages (name, contact, address) during KYC.
+ * deployment. The payment gateway checks these pages (name, contact, address) during KYC.
  */
 export async function legalInfo() {
   await connection();

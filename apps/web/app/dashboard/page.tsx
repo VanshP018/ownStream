@@ -547,7 +547,7 @@ function PayoutSetup({ active }: { active: boolean }) {
     >
       <div>
         <p className="text-sm text-ink">{active ? "Add your bank account to withdraw your tips" : "Add your bank account to start receiving tips"}</p>
-        <p className="mt-0.5 text-xs text-muted">Takes 2 minutes. Your money is held safely by Razorpay until you withdraw.</p>
+        <p className="mt-0.5 text-xs text-muted">Takes 2 minutes. Your money is held safely by Cashfree Payments until you withdraw.</p>
       </div>
       <span className="text-sm text-brand-2 transition group-hover:translate-x-0.5">Set up payouts →</span>
     </Link>

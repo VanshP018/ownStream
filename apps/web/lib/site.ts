@@ -44,7 +44,7 @@ export const FAQ: [question: string, answer: string][] = [
   ],
   [
     "When do creators get their money?",
-    "Tips are held safely by Razorpay, an RBI-licensed payment aggregator, not by ownStream. Creators can withdraw any time from the Payouts page, and Razorpay pays it to their bank account, usually within 2 working days.",
+    "Tips are held safely by Cashfree Payments, an RBI-authorised payment aggregator, not by ownStream. Creators can withdraw any time from the Payouts page, and Cashfree pays it to their bank account, usually within 2 working days.",
   ],
   [
     "Which streaming software works?",

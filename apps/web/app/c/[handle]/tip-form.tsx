@@ -344,7 +344,7 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
       >
         {busy ? "Opening payment…" : needsHuman && !humanToken ? "Checking you're human…" : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
       </Button>
-      <p className="text-center font-mono text-[11px] tracking-wide text-faint">UPI · CARDS · NETBANKING · SECURED BY RAZORPAY</p>
+      <p className="text-center font-mono text-[11px] tracking-wide text-faint">UPI · CARDS · NETBANKING · SECURED BY CASHFREE PAYMENTS</p>
     </form>
   );
 }

@@ -25,7 +25,7 @@ export default async function Terms() {
       }
       summary={[
         "Tips are voluntary gifts to a creator. They don't buy any goods, services or outcome.",
-        "Payments are processed by Razorpay, a licensed payment aggregator. We never hold your money.",
+        "Payments are processed by Cashfree Payments, a licensed payment aggregator. We never hold your money.",
         "Creators pay one charge per tip covering payment-gateway and platform costs, shown in their dashboard.",
         "Messages must not be abusive or unlawful, and creators can hide any message.",
       ]}
@@ -34,7 +34,7 @@ export default async function Terms() {
         <p>
           ownStream lets live-stream creators receive voluntary tips (&quot;supports&quot;) from viewers through a link or QR code, and
           display the supporter&apos;s name and message on their stream. Payments are processed by a licensed payment aggregator
-          (Razorpay). We do not hold your funds: the creator&apos;s share is settled by the payment aggregator directly to the
+          (Cashfree Payments). We do not hold your funds: the creator&apos;s share is settled by the payment aggregator directly to the
           creator&apos;s bank account.
         </p>
       </Clause>
