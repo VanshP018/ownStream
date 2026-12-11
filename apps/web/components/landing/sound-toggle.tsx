@@ -14,6 +14,11 @@ let playing = false;
 let fade = 0;
 let switches = 0;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
+/* Music is on by default on every load, unless this visitor switched it off themselves (remembered). */
+const OFF_KEY = "os-sound-off";
+let wantOn = true;
+let armed = false;
+let booted = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -33,17 +38,22 @@ function ramp(to: number, ms: number, done?: () => void) {
   fade = requestAnimationFrame(step);
 }
 
-async function setPlaying(on: boolean) {
+/** `optimistic`: flip the switch immediately (a tap on it); automatic attempts only flip it once sound plays. */
+async function setPlaying(on: boolean, optimistic = true) {
   if (on) {
     if (!audio) {
       audio = new Audio(SRC);
       audio.loop = true;
       audio.volume = 0;
     }
-    playing = true;
-    emit();
+    if (optimistic) {
+      playing = true;
+      emit();
+    }
     try {
       await audio.play();
+      playing = true;
+      emit();
       ramp(VOLUME, 1200);
     } catch {
       playing = false;
@@ -56,6 +66,49 @@ async function setPlaying(on: boolean) {
   }
 }
 
+function remember(on: boolean) {
+  wantOn = on;
+  try {
+    if (on) localStorage.removeItem(OFF_KEY);
+    else localStorage.setItem(OFF_KEY, "1");
+  } catch {
+    /* storage blocked: just don't remember */
+  }
+}
+
+/* Browsers block sound until the visitor interacts with the page, so if autoplay is refused, start the
+   music on their first click, tap or key press anywhere (except on the sound switch itself, which handles
+   its own click). */
+const FIRST_INPUT = ["pointerdown", "keydown", "touchend"] as const;
+function onFirstInput(e: Event) {
+  if (e.target instanceof Element && e.target.closest("[data-sound-toggle]")) return;
+  disarm();
+  if (wantOn && !playing) void setPlaying(true, false);
+}
+function arm() {
+  if (armed) return;
+  armed = true;
+  FIRST_INPUT.forEach((t) => window.addEventListener(t, onFirstInput, { capture: true }));
+}
+function disarm() {
+  armed = false;
+  FIRST_INPUT.forEach((t) => window.removeEventListener(t, onFirstInput, { capture: true }));
+}
+
+/** On the first page with a sound switch: start the music (or wait for the first interaction). */
+async function boot() {
+  if (booted) return;
+  booted = true;
+  try {
+    wantOn = localStorage.getItem(OFF_KEY) !== "1";
+  } catch {
+    wantOn = true;
+  }
+  if (!wantOn) return;
+  await setPlaying(true, false);
+  if (!playing) arm();
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {
@@ -63,7 +116,7 @@ const subscribe = (l: () => void) => {
   };
 };
 
-/** Small floating sound switch: off by default (browsers block sound until a tap), fades the track in and out. */
+/** Small floating sound switch: on by default (starting on the first interaction if the browser blocks autoplay), fades the track in and out. */
 export function SoundToggle() {
   const on = useSyncExternalStore(
     subscribe,
@@ -75,10 +128,14 @@ export function SoundToggle() {
   useEffect(() => {
     switches++;
     clearTimeout(stopTimer);
+    void boot();
     return () => {
       switches--;
       stopTimer = setTimeout(() => {
-        if (switches === 0 && playing) void setPlaying(false);
+        if (switches === 0) {
+          disarm();
+          if (playing) void setPlaying(false);
+        }
       }, 400);
     };
   }, []);
@@ -88,7 +145,12 @@ export function SoundToggle() {
     <div className="fixed bottom-5 left-5 z-40">
       <button
         type="button"
-        onClick={() => void setPlaying(!on)}
+        data-sound-toggle
+        onClick={() => {
+          disarm();
+          remember(!on);
+          void setPlaying(!on);
+        }}
         aria-pressed={on}
         aria-label={on ? "Turn music off" : "Turn music on"}
         title="Music: “Voxel Revolution” by Kevin MacLeod (CC BY 4.0)"
