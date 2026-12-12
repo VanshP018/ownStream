@@ -10,24 +10,23 @@ import type { Config } from "./config";
 import { createDb, LOCKS, withAdvisoryLock, type Db, type Sql } from "./db/client";
 import { reportError, type ReportError } from "./errors";
 import { reconcileOnce } from "./jobs/reconcile";
-import { createPaymentProvider, type PaymentProvider } from "./payments";
+import { ConnectionError, createGateways, PaymentConnections, SecretBox } from "./payments";
 import { Bus } from "./realtime/bus";
 import { RealtimeGateway } from "./realtime/gateway";
 import { authRoutes, creatorRoutes } from "./routes/creator";
 import { devRoutes } from "./routes/dev";
 import { publicRoutes } from "./routes/public";
 import { webhookRoutes } from "./routes/webhooks";
-import { PayoutError, PayoutService } from "./payouts/service";
 import { TipError, TipService } from "./tips/service";
 
 export interface AppContext {
   config: Config;
   db: Db;
   sql: Sql;
-  provider: PaymentProvider;
+  /** Creators' own gateway accounts (their Razorpay keys). */
+  connections: PaymentConnections;
   bus: Bus;
   tips: TipService;
-  payouts: PayoutService;
   auth: AuthService;
   realtime: RealtimeGateway;
   verifyHuman: VerifyHuman;
@@ -70,10 +69,9 @@ export async function buildApp(
   });
 
   const { db, sql } = createDb(config.databaseUrl, { ssl: config.databaseSsl, max: config.databasePoolMax });
-  const provider = createPaymentProvider(config);
+  const connections = new PaymentConnections(db, createGateways(config), new SecretBox(config.paymentKeysSecret), config.apiUrl);
   const bus = new Bus();
-  const tips = new TipService(db, provider, bus, config.platformFeeBps);
-  const payouts = new PayoutService(db, provider);
+  const tips = new TipService(db, connections, bus);
   const auth = new AuthService(db, {
     isProd: config.isProd,
     exposeCode: config.email.provider === "log",
@@ -84,10 +82,9 @@ export async function buildApp(
     config,
     db,
     sql,
-    provider,
+    connections,
     bus,
     tips,
-    payouts,
     auth,
     realtime,
     verifyHuman: opts.verifyHuman ?? createTurnstileVerifier(config.turnstile?.secretKey ?? null),
@@ -130,7 +127,7 @@ export async function buildApp(
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof TipError || err instanceof PayoutError) {
+    if (err instanceof TipError || err instanceof ConnectionError) {
       if (err.statusCode >= 500) {
         req.log.error({ err }, err.message);
         reportError((err as Error).cause ?? err, { route: req.routeOptions.url, reqId: req.id });
@@ -149,7 +146,7 @@ export async function buildApp(
   app.get("/ready", async (_req, reply) => {
     try {
       await sql`select 1`;
-      return { ok: true, provider: provider.name };
+      return { ok: true };
     } catch {
       return reply.code(503).send({ ok: false, error: "database unavailable" });
     }
@@ -163,8 +160,8 @@ export async function buildApp(
   await app.register(async (scope) => publicRoutes(scope, ctx));
   await app.register(async (scope) => authRoutes(scope, ctx));
   await app.register(async (scope) => creatorRoutes(scope, ctx));
-  // Simulated checkout: local dev, or an explicit public demo. Never alongside real payments.
-  if (!config.isProd || config.demoMode) await app.register(async (scope) => devRoutes(scope, ctx));
+  // Simulated checkout: local dev, or an explicit public demo.
+  if (config.mockPayments) await app.register(async (scope) => devRoutes(scope, ctx));
 
   // ── background jobs (advisory-locked: one runner even with several instances) ──
   const timers: NodeJS.Timeout[] = [];
@@ -192,7 +189,7 @@ export async function buildApp(
     every(60_000, LOCKS.reconcile, "reconcile", () =>
       reconcileOnce({
         db,
-        provider,
+        connections,
         tips,
         reconcileAfterMs: config.reconcileAfterMs,
         expireAfterMs: config.expireAfterMs,
@@ -200,8 +197,6 @@ export async function buildApp(
       }),
     );
     every(60 * 60_000, LOCKS.cleanup, "cleanup", () => auth.purgeExpired());
-    // Mark withdrawals paid once the gateway has settled them to the creator's bank.
-    every(5 * 60_000, LOCKS.payouts, "payouts", () => payouts.refreshAll());
   }
 
   app.addHook("onClose", async () => {

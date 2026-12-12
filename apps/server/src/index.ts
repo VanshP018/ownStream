@@ -30,7 +30,7 @@ if (config.migrateOnBoot) {
 
 try {
   await app.listen({ port: config.port, host: "0.0.0.0" });
-  app.log.info(`OwnStream server on :${config.port} (payments: ${config.provider}, env: ${config.nodeEnv})`);
+  app.log.info(`OwnStream server on :${config.port} (env: ${config.nodeEnv}${config.mockPayments ? ", simulated payments enabled" : ""})`);
 } catch (err) {
   app.log.error(err);
   process.exit(1);

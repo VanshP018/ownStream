@@ -33,7 +33,7 @@ if (leftovers.length) {
   console.log(`❌ Still template placeholders: ${leftovers.join(", ")}`);
 }
 const legal = ["LEGAL_ENTITY_NAME", "SUPPORT_EMAIL", "SUPPORT_PHONE", "LEGAL_ADDRESS"].filter((k) => !env[k]);
-if (legal.length) console.log(`⚠️  Legal pages incomplete (Razorpay KYC checks these): ${legal.join(", ")}`);
+if (legal.length) console.log(`⚠️  Legal pages incomplete (the payment gateway's KYC checks these): ${legal.join(", ")}`);
 if (!env.SENTRY_DSN) console.log("ℹ️  SENTRY_DSN empty: errors only go to logs (optional)");
 if (env.DATABASE_URL && env.POSTGRES_PASSWORD && !env.DATABASE_URL.includes(env.POSTGRES_PASSWORD)) {
   ok = false;

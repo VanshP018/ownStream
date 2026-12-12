@@ -25,13 +25,11 @@ const EnvSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   TIMEZONE: z.string().default("Asia/Kolkata"),
 
-  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(500),
-
-  PAYMENT_PROVIDER: z.enum(["mock", "razorpay"]).default("mock"),
-  MOCK_WEBHOOK_SECRET: z.string().default("dev-mock-webhook-secret"),
-  RAZORPAY_KEY_ID: optionalStr,
-  RAZORPAY_KEY_SECRET: optionalStr,
-  RAZORPAY_WEBHOOK_SECRET: optionalStr,
+  /**
+   * Encrypts creators' gateway keys at rest: 32 random bytes, base64 (`openssl rand -base64 32`).
+   * Required in production. Changing it makes every stored key unreadable (creators must reconnect).
+   */
+  PAYMENT_KEYS_SECRET: optionalStr,
 
   EMAIL_PROVIDER: z.enum(["log", "resend"]).default("log"),
   RESEND_API_KEY: optionalStr,
@@ -42,8 +40,8 @@ const EnvSchema = z.object({
   TURNSTILE_DISABLED: bool,
 
   /**
-   * Public demo: simulated payments (mock provider) and login codes written to the server log
-   * only. No real money moves. Pages show a "demo" banner. Flip to false + real keys to go live.
+   * Public demo: creators can connect the simulated "mock" gateway, and login codes are written to the
+   * server log only. Pages show a "demo" banner. Flip to false to go live.
    */
   DEMO_MODE: bool,
 
@@ -66,10 +64,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const isProd = e.NODE_ENV === "production";
   const problems: string[] = [];
 
-  if (e.PAYMENT_PROVIDER === "razorpay") {
-    for (const k of ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"] as const) {
-      if (!e[k]) problems.push(`${k} is required when PAYMENT_PROVIDER=razorpay`);
-    }
+  if (e.PAYMENT_KEYS_SECRET && Buffer.from(e.PAYMENT_KEYS_SECRET, "base64").length !== 32) {
+    problems.push("PAYMENT_KEYS_SECRET must be 32 random bytes, base64-encoded (openssl rand -base64 32)");
   }
   if (e.EMAIL_PROVIDER === "resend" && (!e.RESEND_API_KEY || !e.EMAIL_FROM)) {
     problems.push("RESEND_API_KEY and EMAIL_FROM are required when EMAIL_PROVIDER=resend");
@@ -79,14 +75,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
 
   if (isProd) {
-    if (e.PAYMENT_PROVIDER === "mock" && !e.DEMO_MODE) {
-      problems.push("PAYMENT_PROVIDER=mock is not allowed in production (unless DEMO_MODE=true)");
+    if (!e.PAYMENT_KEYS_SECRET) {
+      problems.push("PAYMENT_KEYS_SECRET is required in production (it encrypts creators' Razorpay keys)");
     }
     if (e.EMAIL_PROVIDER === "log" && !e.DEMO_MODE) {
       problems.push("EMAIL_PROVIDER=log is not allowed in production (login codes would never arrive) unless DEMO_MODE=true");
-    }
-    if (e.DEMO_MODE && e.PAYMENT_PROVIDER === "mock" && e.MOCK_WEBHOOK_SECRET.length < 32) {
-      problems.push("DEMO_MODE with mock payments needs a random MOCK_WEBHOOK_SECRET of 32+ characters");
     }
     if (!e.WEB_URL.startsWith("https://")) problems.push("WEB_URL must be https in production");
     if (!e.API_URL.startsWith("https://")) problems.push("API_URL must be https in production");
@@ -110,13 +103,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     apiUrl: e.API_URL.replace(/\/$/, ""),
     trustProxy: e.TRUST_PROXY,
     timezone: e.TIMEZONE,
-    platformFeeBps: e.PLATFORM_FEE_BPS,
-    provider: e.PAYMENT_PROVIDER,
-    mockWebhookSecret: e.MOCK_WEBHOOK_SECRET,
-    razorpay:
-      e.PAYMENT_PROVIDER === "razorpay"
-        ? { keyId: e.RAZORPAY_KEY_ID!, keySecret: e.RAZORPAY_KEY_SECRET!, webhookSecret: e.RAZORPAY_WEBHOOK_SECRET! }
-        : null,
+    /** Simulated "mock" gateway creators can connect to try things out. Never in production, except DEMO_MODE. */
+    mockPayments: !isProd || e.DEMO_MODE,
+    // Dev/test fallback only; production refuses to boot without a real key (checked above).
+    paymentKeysSecret: e.PAYMENT_KEYS_SECRET ?? "ownstream-dev-only-payment-keys-secret",
     email:
       e.EMAIL_PROVIDER === "resend"
         ? ({ provider: "resend", apiKey: e.RESEND_API_KEY!, from: e.EMAIL_FROM! } as const)
@@ -134,4 +124,3 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 }
 
 export type Config = ReturnType<typeof loadConfig>;
-export type ProviderName = Config["provider"];
