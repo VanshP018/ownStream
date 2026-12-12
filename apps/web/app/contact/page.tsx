@@ -6,7 +6,7 @@ import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({
   title: "Contact & Support",
-  description: "Get help with a tip, payment, refund, payout or your ownStream account. Email support@ownstream.in.",
+  description: "Get help with a tip, payment, refund or your ownStream account. Email support@ownstream.in.",
   path: "/contact",
 });
 
@@ -19,7 +19,7 @@ export default async function Contact() {
       title="Contact & Support"
       updated={l.updated}
       email={email}
-      intro={<p>Questions about a tip, a payout, your account or our policies? We&apos;re here to help.</p>}
+      intro={<p>Questions about a tip, connecting Razorpay, your account or our policies? We&apos;re here to help.</p>}
     >
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         <a
@@ -28,7 +28,7 @@ export default async function Contact() {
         >
           <p className="text-sm text-muted">Email support</p>
           <p className="mt-1 text-xl font-medium tracking-tight text-ink sm:text-2xl">{email}</p>
-          <p className="mt-2 text-sm text-muted">For supporters and creators: payments, refunds, payouts, your account and these policies.</p>
+          <p className="mt-2 text-sm text-muted">For supporters and creators: payments, refunds, connecting Razorpay, your account and these policies.</p>
           <span className="mt-4 inline-block text-sm text-ink transition group-hover:translate-x-0.5">Write to us →</span>
         </a>
 

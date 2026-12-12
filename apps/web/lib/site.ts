@@ -8,9 +8,10 @@ export const SUPPORT_EMAIL = "support@ownstream.in";
 
 export const TAGLINE = "Super Chat without the 30% cut";
 export const DESCRIPTION =
-  "ownStream lets Indian live streamers accept UPI tips with a QR code. Each tip pops up live on stream with the supporter's message, is verified and moderated, and 95% reaches the creator. Works with OBS, Streamlabs, YouTube, Twitch, Instagram Live and more.";
+  "ownStream lets Indian live streamers accept UPI tips with a QR code. Tips are paid straight into the creator's own Razorpay account, then pop up live on stream with the supporter's message, verified and moderated. ownStream takes no cut. Works with OBS, Streamlabs, YouTube, Twitch, Instagram Live and more.";
 
-export const FEE_PERCENT = "5%";
+/** ownStream's price. Free while in beta; any future plan is announced with advance notice (see /terms). */
+export const PRICING_NOTE = "Free during beta";
 
 export const KEYWORDS = [
   "Super Chat alternative",
@@ -36,15 +37,15 @@ export const FAQ: [question: string, answer: string][] = [
   ],
   [
     "How much does ownStream charge?",
-    `A single ${FEE_PERCENT} charge per tip covers payment-gateway and platform costs. There is no monthly fee or setup fee, so creators keep 95% of every tip, compared with about 30% kept by platform Super Chat.`,
+    "Nothing per tip. ownStream is free during beta and takes no cut of your tips. Fans pay into your own Razorpay account, so the only deduction is Razorpay's standard payment-gateway charge, compared with up to 30% kept by platform Super Chat. If we introduce a paid plan later, it will be a subscription for the software, announced in advance, never a cut of your tips.",
   ],
   [
     "How do viewers pay?",
     "Viewers scan your QR code or open your ownstream.in link, pick an amount, add a message and pay with any UPI app such as Google Pay, PhonePe or Paytm. No account or app install is needed.",
   ],
   [
-    "When do creators get their money?",
-    "Tips are held safely by Cashfree Payments, an RBI-authorised payment aggregator, not by ownStream. Creators can withdraw any time from the Payouts page, and Cashfree pays it to their bank account, usually within 2 working days.",
+    "Where does the money go?",
+    "Straight to you. You connect your own Razorpay account (individuals can sign up with a PAN), fans pay into it, and Razorpay settles to your bank on its usual schedule. ownStream never holds your money, so there's nothing to withdraw and no payout threshold.",
   ],
   [
     "Which streaming software works?",
@@ -56,7 +57,7 @@ export const FAQ: [question: string, answer: string][] = [
   ],
   [
     "Can someone fake a tip with a screenshot?",
-    "No. Alerts fire only after the payment gateway's cryptographically signed confirmation reaches our server.",
+    "No. An alert fires only after our server confirms the payment directly with Razorpay, so a screenshot or a faked page can't trigger one.",
   ],
   [
     "What if a viewer sends something abusive?",

@@ -13,6 +13,6 @@ export async function legalInfo() {
     address: process.env.LEGAL_ADDRESS || null,
     grievanceOfficer: process.env.GRIEVANCE_OFFICER || null,
     jurisdiction: process.env.LEGAL_JURISDICTION || "India",
-    updated: process.env.LEGAL_LAST_UPDATED || "2026-12-06",
+    updated: process.env.LEGAL_LAST_UPDATED || "2026-12-12",
   };
 }

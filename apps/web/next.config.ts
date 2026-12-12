@@ -4,8 +4,9 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV === "development";
 const api = process.env.INTERNAL_API_URL ?? "http://localhost:4000";
 
-// Third parties we allow: Razorpay Checkout (payments) and Cloudflare Turnstile (bot check).
-const RAZORPAY = "https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com";
+// Third parties we allow: Razorpay Checkout (fans pay creators on the creator's own Razorpay account)
+// and Cloudflare Turnstile (bot check). Razorpay's checkout frame, API and telemetry live on razorpay.com hosts.
+const RAZORPAY = "https://*.razorpay.com";
 const TURNSTILE = "https://challenges.cloudflare.com";
 
 const csp = [
@@ -22,7 +23,8 @@ const csp = [
   "media-src 'self' data: blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // Razorpay's checkout may post the viewer on to their bank (cards, netbanking).
+  `form-action 'self' ${RAZORPAY}`,
   "frame-ancestors 'none'",
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ]
@@ -46,7 +48,8 @@ const config: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Permissions-Policy",
-            value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com")',
+            value:
+              'camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")',
           },
         ],
       },

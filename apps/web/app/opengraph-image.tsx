@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { FEE_PERCENT, SITE_NAME, TAGLINE } from "@/lib/site";
+import { SITE_NAME, TAGLINE } from "@/lib/site";
 
 export const alt = `${SITE_NAME}: ${TAGLINE}`;
 export const size = { width: 1200, height: 630 };
@@ -39,7 +39,7 @@ export default function OpengraphImage() {
           <span>·</span>
           <span>Live alerts on stream</span>
           <span>·</span>
-          <span>{`Keep 95% (${FEE_PERCENT} all-in)`}</span>
+          <span>0% cut, paid straight to you</span>
         </div>
       </div>
     ),
