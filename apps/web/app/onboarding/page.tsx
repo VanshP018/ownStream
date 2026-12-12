@@ -19,7 +19,7 @@ export default function Onboarding() {
     setBusy(true);
     try {
       await api("POST", "/api/me/handle", { handle, displayName });
-      router.push("/dashboard");
+      router.push("/onboarding/payments");
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

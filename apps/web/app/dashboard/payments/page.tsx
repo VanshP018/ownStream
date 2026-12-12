@@ -1,267 +1,233 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { connectRazorpaySchema } from "@ownstream/shared";
+import { useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useMe, type PaymentsConnection } from "@/lib/me";
 import { DashboardLoading, DashboardShell, PageBody, PageHeader } from "@/components/dashboard-shell";
-import { Button, Card, CopyField, ErrorText, Field, Input } from "@/components/ui";
+import { RazorpayConnect } from "@/components/razorpay-connect";
+import { Button, CopyField } from "@/components/ui";
 
-const RAZORPAY_DASHBOARD = "https://dashboard.razorpay.com/";
 const WEBHOOK_EVENTS = ["payment.captured", "payment.failed", "refund.processed", "payment.dispute.created"];
-
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * Connect the creator's own Razorpay account. Fans pay the creator directly; Razorpay settles to the
- * creator's bank. ownStream only uses the keys to create orders and confirm payments for alerts.
+ * Payments: the creator's own Razorpay account. Not connected → the guided connect flow, nothing else.
+ * Connected → one status card, with the optional extras (webhook, refunds) folded away below.
  */
 export default function Payments() {
   const { me, reload } = useMe();
-  const [editing, setEditing] = useState(false);
+  const [changing, setChanging] = useState(false);
   if (!me || !me.urls) return <DashboardLoading />;
 
   const conn = me.payments;
-  const showForm = !conn || editing;
+  const allowMock = me.availableGateways.includes("mock");
+  const onConnected = async () => {
+    setChanging(false);
+    await reload();
+  };
 
+  // ── Not connected (or moving from simulated payments to Razorpay): just the guided flow ──
+  if (!conn || (changing && conn.provider === "mock")) {
+    return (
+      <DashboardShell me={me}>
+        <PageBody narrow>
+          <PageHeader title="Payments" description="Connect Razorpay to start receiving tips. Fans pay you directly; ownStream never touches your money." />
+          <section className="card-site rounded-[1.4rem] p-6 sm:p-8">
+            <RazorpayConnect onConnected={onConnected} />
+          </section>
+          {conn ? (
+            <p className="mt-5 text-center text-xs">
+              <button type="button" onClick={() => setChanging(false)} className="text-muted hover:text-ink">
+                Keep using simulated payments
+              </button>
+            </p>
+          ) : (
+            allowMock && <MockLink onDone={reload} />
+          )}
+        </PageBody>
+      </DashboardShell>
+    );
+  }
+
+  // ── Connected ──
   return (
     <DashboardShell me={me}>
       <PageBody narrow>
-        <PageHeader
-          title="Payments"
-          description="Tips are paid straight into your own Razorpay account and settled to your bank by Razorpay. ownStream never touches your money."
-        />
+        <PageHeader title="Payments" description="Tips go straight to your Razorpay account, and Razorpay settles them to your bank." />
 
-        {conn && !editing && <Connected conn={conn} onChange={() => setEditing(true)} onDisconnected={reload} />}
-
-        {showForm && (
-          <ConnectForm
-            reconnecting={!!conn}
-            allowMock={me.availableGateways.includes("mock")}
-            onCancel={conn ? () => setEditing(false) : undefined}
-            onConnected={async () => {
-              setEditing(false);
-              await reload();
-            }}
-          />
+        {changing ? (
+          <section className="card-site rounded-[1.4rem] p-6 sm:p-8">
+            <RazorpayConnect startAt={2} onConnected={onConnected} onCancel={() => setChanging(false)} />
+          </section>
+        ) : (
+          <StatusCard conn={conn} onChange={() => setChanging(true)} onDisconnected={reload} />
         )}
 
-        {conn && <WebhookCard conn={conn} />}
+        <Link
+          href="/dashboard/connect"
+          className="group mt-3 flex items-center justify-between gap-4 rounded-2xl border border-line bg-panel/50 px-5 py-3.5 text-sm transition hover:border-line-strong"
+        >
+          <span className="text-muted">Next: add your alerts overlay to OBS so tips show on stream</span>
+          <span className="shrink-0 text-brand-2 transition group-hover:translate-x-0.5">Set up →</span>
+        </Link>
 
-        <Card title="Showing alerts on stream" className="mt-6">
-          <p className="text-sm text-muted">
-            Every tip paid into your account is checked with Razorpay, then appears on your stream. Add your alerts overlay to OBS (or any
-            streaming app) as a browser source:
-          </p>
-          <div className="mt-4">
-            <CopyField value={me.urls.alertsOverlay} secret />
+        {conn.provider === "razorpay" && (
+          <div className="mt-10">
+            <h2 className="mb-3 text-xs font-medium tracking-[0.12em] text-faint uppercase">More</h2>
+            <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel/50">
+              <Disclosure title="Instant alerts webhook" badge={conn.webhook.lastSeenAt ? <Badge tone="ok">Active</Badge> : <Badge>Optional</Badge>}>
+                <WebhookSetup conn={conn} />
+              </Disclosure>
+              <Disclosure title="Refunds">
+                <p>
+                  Tips are paid to you, so refunds come from you too. If a fan was charged twice or paid by mistake, refund it in your
+                  Razorpay Dashboard under Transactions → Payments. With the webhook on, the tip is marked refunded here automatically. See
+                  our{" "}
+                  <Link href="/refunds" className="text-brand-2 hover:underline">
+                    refund policy
+                  </Link>
+                  .
+                </p>
+              </Disclosure>
+            </div>
           </div>
-          <p className="mt-3 text-xs text-muted">
-            Step-by-step guides for OBS, Streamlabs and more are on the{" "}
-            <Link href="/dashboard/connect" className="text-brand-2 hover:underline">
-              How to connect
-            </Link>{" "}
-            page.
-          </p>
-        </Card>
-
-        <Card title="Refunds" className="mt-6">
-          <p className="text-sm text-muted">
-            Tips are paid to you, so refunds come from you too. If a fan was charged twice or paid by mistake, refund it from your
-            Razorpay Dashboard → Transactions → Payments. With the webhook set up, the tip is marked refunded here automatically. See
-            our{" "}
-            <Link href="/refunds" className="text-brand-2 hover:underline">
-              refund policy
-            </Link>
-            .
-          </p>
-        </Card>
+        )}
       </PageBody>
     </DashboardShell>
   );
 }
 
-function Connected({ conn, onChange, onDisconnected }: { conn: PaymentsConnection; onChange: () => void; onDisconnected: () => void }) {
+function StatusCard({ conn, onChange, onDisconnected }: { conn: PaymentsConnection; onChange: () => void; onDisconnected: () => void }) {
   const [busy, setBusy] = useState(false);
   const mock = conn.provider === "mock";
-  return (
-    <div className="mb-6 rounded-2xl border border-line bg-panel/70 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 text-sm text-ink">
-            <span className="h-2 w-2 rounded-full bg-ok" aria-hidden="true" />
-            {mock ? "Simulated payments connected" : "Razorpay connected"}
-          </p>
-          <p className="mt-1 font-mono text-xs text-muted">{mock ? "No real money moves" : conn.keyId}</p>
-          <p className="mt-1 text-xs text-faint">Connected {when(conn.connectedAt)}</p>
-        </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 font-mono text-[11px] tracking-wide uppercase ${
-            conn.mode === "live" ? "border-ok/30 bg-ok/10 text-ok" : "border-amber-300/30 bg-amber-300/10 text-amber-200"
-          }`}
-        >
-          {conn.mode === "live" ? "Live" : "Test mode"}
-        </span>
-      </div>
-      {conn.mode === "test" && !mock && (
-        <p className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/5 px-3.5 py-2.5 text-xs text-amber-100/90">
-          These are Razorpay test keys: fans can only pay with test cards and no real money arrives. Your tip page says so. Switch to your live
-          keys when you&apos;re ready.
-        </p>
-      )}
-      <div className="mt-5 flex flex-wrap gap-2">
-        <Button variant="ghost" className="text-xs" onClick={onChange}>
-          Change keys
-        </Button>
-        <Button
-          variant="danger"
-          className="text-xs"
-          disabled={busy}
-          onClick={async () => {
-            if (!confirm("Disconnect? Your tip page stops taking tips until you connect again, and ownStream forgets your keys.")) return;
-            setBusy(true);
-            try {
-              await api("DELETE", "/api/me/payments");
-              onDisconnected();
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Disconnect
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ConnectForm({
-  reconnecting,
-  allowMock,
-  onCancel,
-  onConnected,
-}: {
-  reconnecting: boolean;
-  allowMock: boolean;
-  onCancel?: () => void;
-  onConnected: () => Promise<void>;
-}) {
-  const [keyId, setKeyId] = useState("");
-  const [keySecret, setKeySecret] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const connect = async (body: unknown) => {
+  const disconnect = async () => {
+    if (!confirm("Disconnect? Your tip page stops taking tips until you connect again, and ownStream forgets your keys.")) return;
     setBusy(true);
-    setError("");
     try {
-      await api("PUT", "/api/me/payments", body);
-      setKeySecret("");
-      await onConnected();
-    } catch (e) {
-      setError((e as Error).message);
+      await api("DELETE", "/api/me/payments");
+      onDisconnected();
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Card
-      title={reconnecting ? "Change your Razorpay keys" : "Connect your Razorpay account"}
-      subtitle="Takes 2 minutes. You need a Razorpay account (individuals can sign up with just a PAN)."
-      className="mb-6"
-    >
-      <ol className="mb-5 list-decimal space-y-1.5 pl-5 text-sm text-muted">
-        <li>
-          Open{" "}
-          <a href={RAZORPAY_DASHBOARD} target="_blank" rel="noreferrer" className="text-brand-2 hover:underline">
-            Razorpay Dashboard → Account &amp; Settings → API Keys
-          </a>
-          .
-        </li>
-        <li>Generate a key (use Test mode first if you want to try it out).</li>
-        <li>Paste the Key ID and Key Secret below. We check them with Razorpay and store the secret encrypted.</li>
-      </ol>
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const parsed = connectRazorpaySchema.safeParse({ provider: "razorpay", keyId, keySecret });
-          if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Check your keys");
-          void connect(parsed.data);
-        }}
-      >
-        <Field label="Key ID">
-          <Input value={keyId} onChange={(e) => setKeyId(e.target.value)} placeholder="rzp_live_XXXXXXXXXXXXXX" autoComplete="off" spellCheck={false} />
-        </Field>
-        <Field label="Key Secret" hint="Only used to create orders and confirm payments. Never shown again.">
-          <Input
-            type="password"
-            value={keySecret}
-            onChange={(e) => setKeySecret(e.target.value)}
-            autoComplete="new-password"
-            spellCheck={false}
-          />
-        </Field>
-        <ErrorText>{error}</ErrorText>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="ember" disabled={busy || !keyId || !keySecret}>
-            {busy ? "Checking with Razorpay…" : "Connect Razorpay"}
-          </Button>
-          {onCancel && (
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-              Cancel
-            </Button>
-          )}
+    <section className="card-site rounded-[1.4rem] p-6 sm:p-7">
+      <div className="flex items-start gap-4">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-ok/15">
+          <svg viewBox="0 0 16 16" className="h-5 w-5 text-ok" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-base font-medium text-ink">{mock ? "Simulated payments" : "Razorpay connected"}</p>
+            <Badge tone={conn.mode === "live" ? "ok" : "warn"}>{conn.mode === "live" ? "Live" : "Test mode"}</Badge>
+          </div>
+          <p className="mt-1 truncate font-mono text-xs text-muted">{mock ? "No real money moves" : conn.keyId}</p>
+          <p className="mt-0.5 text-xs text-faint">Connected {when(conn.connectedAt)}</p>
         </div>
-      </form>
-      {allowMock && (
-        <div className="mt-6 border-t border-line pt-5">
-          <p className="text-xs text-muted">No Razorpay account yet? On this server you can try everything with simulated payments.</p>
-          <Button variant="ghost" className="mt-3 text-xs" disabled={busy} onClick={() => void connect({ provider: "mock" })}>
-            Use simulated payments
-          </Button>
-        </div>
+      </div>
+
+      {conn.mode === "test" && (
+        <p className="mt-5 text-xs leading-relaxed text-amber-100/80">
+          {mock
+            ? "You're trying ownStream with simulated payments. Connect Razorpay when you're ready for real tips."
+            : "Test keys: fans can only pay with test cards and no real money arrives. Swap in your live keys when you're ready."}
+        </p>
       )}
-    </Card>
+
+      <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-5">
+        <Button variant={conn.mode === "test" ? "ember" : "ghost"} className="text-xs" onClick={onChange}>
+          {mock ? "Connect Razorpay" : conn.mode === "test" ? "Switch to live keys" : "Change keys"}
+        </Button>
+        <button
+          type="button"
+          onClick={disconnect}
+          disabled={busy}
+          className="ml-auto px-2 py-2 text-xs text-muted transition hover:text-red-300 disabled:opacity-40"
+        >
+          Disconnect
+        </button>
+      </div>
+    </section>
   );
 }
 
-function WebhookCard({ conn }: { conn: PaymentsConnection }) {
-  if (conn.provider === "mock") return null;
-  const seen = conn.webhook.lastSeenAt;
+function WebhookSetup({ conn }: { conn: PaymentsConnection }) {
   return (
-    <Card
-      title="Instant alerts, even if a fan closes the page (optional)"
-      subtitle={
-        seen
-          ? `Webhook working. Last event ${when(seen)}.`
-          : "Without this, a tip still shows when the fan's checkout finishes, or within about 2 minutes if they close the page early."
-      }
-      className="mt-6"
-    >
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-muted">
-        <li>
-          Open{" "}
-          <a href={RAZORPAY_DASHBOARD} target="_blank" rel="noreferrer" className="text-brand-2 hover:underline">
-            Razorpay Dashboard → Webhooks
-          </a>{" "}
-          and add a new webhook.
-        </li>
-        <li>Paste this URL and secret, and tick these events: {WEBHOOK_EVENTS.join(", ")}.</li>
+    <div className="space-y-4">
+      <p>
+        Without it, a tip still shows the moment the fan&apos;s checkout finishes, or within about 2 minutes if they close the page early.
+        With it, alerts are instant every time and refunds show up here.
+        {conn.webhook.lastSeenAt && ` Last event ${when(conn.webhook.lastSeenAt)}.`}
+      </p>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>In Razorpay, open Account &amp; Settings → Webhooks → Add new webhook.</li>
+        <li>Paste the URL and secret below.</li>
+        <li>Tick: {WEBHOOK_EVENTS.join(", ")}.</li>
       </ol>
       <div className="space-y-3">
         <div>
-          <p className="mb-1.5 text-xs text-muted">Webhook URL</p>
+          <p className="mb-1.5 text-xs text-faint">Webhook URL</p>
           <CopyField value={conn.webhook.url} />
         </div>
         <div>
-          <p className="mb-1.5 text-xs text-muted">Secret</p>
+          <p className="mb-1.5 text-xs text-faint">Secret</p>
           <CopyField value={conn.webhook.secret} secret />
         </div>
       </div>
-      <p className="mt-3 text-xs text-faint">Refunds and disputes only reach ownStream through this webhook.</p>
-    </Card>
+    </div>
   );
+}
+
+function MockLink({ onDone }: { onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <p className="mt-5 text-center text-xs text-muted">
+      Just exploring?{" "}
+      <button
+        type="button"
+        disabled={busy}
+        className="text-brand-2 hover:underline disabled:opacity-40"
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await api("PUT", "/api/me/payments", { provider: "mock" });
+            onDone();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Try it with simulated payments
+      </button>
+    </p>
+  );
+}
+
+function Disclosure({ title, badge, children }: { title: string; badge?: ReactNode; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 text-sm text-ink transition hover:bg-white/[0.02] [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">{title}</span>
+        {badge}
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-faint transition group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+          <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </summary>
+      <div className="px-5 pb-5 text-sm leading-relaxed text-muted">{children}</div>
+    </details>
+  );
+}
+
+function Badge({ tone = "neutral", children }: { tone?: "ok" | "warn" | "neutral"; children: ReactNode }) {
+  const cls =
+    tone === "ok"
+      ? "border-ok/30 bg-ok/10 text-ok"
+      : tone === "warn"
+        ? "border-amber-300/30 bg-amber-300/10 text-amber-200"
+        : "border-line bg-white/[0.04] text-faint";
+  return <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide uppercase ${cls}`}>{children}</span>;
 }
