@@ -23,7 +23,12 @@
 
 	log {
 		output stdout
-		format json
+		# Overlay tokens are bearer secrets that travel in URLs (/overlay/alerts/<token>, /ws?token=…).
+		# (Cookie and Authorization headers are already redacted by Caddy by default.)
+		format filter {
+			request>uri regexp ovl_[A-Za-z0-9_-]+ ovl_REDACTED
+			wrap json
+		}
 	}
 }
 

@@ -47,10 +47,19 @@ services:
       dockerfile: apps/web/Dockerfile
     image: ownstream-web:${APP_VERSION:-latest}
     restart: unless-stopped
-    env_file: .env.production
+    # Least privilege: only what the web app reads. No env_file, so it never sees the database password,
+    # API keys or PAYMENT_KEYS_SECRET (which decrypts every creator's Razorpay key secret).
     environment:
       NODE_ENV: production
       INTERNAL_API_URL: http://server:4000
+      DEMO_MODE: ${DEMO_MODE:-false}
+      LEGAL_ENTITY_NAME: ${LEGAL_ENTITY_NAME:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      GRIEVANCE_OFFICER: ${GRIEVANCE_OFFICER:-}
+      LEGAL_JURISDICTION: ${LEGAL_JURISDICTION:-}
+      LEGAL_LAST_UPDATED: ${LEGAL_LAST_UPDATED:-}
     depends_on:
       - server
 
