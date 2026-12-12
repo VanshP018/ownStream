@@ -21,7 +21,7 @@ export type Db = ReturnType<typeof createDb>["db"];
 export type Sql = ReturnType<typeof createDb>["sql"];
 
 // Arbitrary constants identifying our advisory locks.
-export const LOCKS = { migrate: 7_100_001, reconcile: 7_100_002, cleanup: 7_100_003, payouts: 7_100_004 } as const;
+export const LOCKS = { migrate: 7_100_001, reconcile: 7_100_002, cleanup: 7_100_003 } as const;
 
 /**
  * (Pool must have ≥2 connections: one holds the lock, `fn` queries through the others.)

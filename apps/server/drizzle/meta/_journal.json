@@ -22,6 +22,20 @@
       "when": 1796564048414,
       "tag": "0002_orange_falcon",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797095951984,
+      "tag": "0003_payment_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797095960419,
+      "tag": "0004_drop_payouts",
+      "breakpoints": true
     }
   ]
 }
