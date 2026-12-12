@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { and, count, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "../db/client";
@@ -82,12 +82,24 @@ export class AuthService {
       .limit(1);
     if (!row || row.attempts >= MAX_CODE_ATTEMPTS) return null;
 
+    // Claim an attempt atomically BEFORE comparing: parallel guesses each need their own increment,
+    // so firing many requests at once can't get more than MAX_CODE_ATTEMPTS tries at a code.
+    const [claimed] = await this.db
+      .update(loginCodes)
+      .set({ attempts: sql`${loginCodes.attempts} + 1` })
+      .where(and(eq(loginCodes.id, row.id), lt(loginCodes.attempts, MAX_CODE_ATTEMPTS), isNull(loginCodes.consumedAt)))
+      .returning({ id: loginCodes.id });
+    if (!claimed) return null;
+
     const ok = timingSafeEqual(Buffer.from(row.codeHash), Buffer.from(sha256(`${email}:${code}`)));
-    if (!ok) {
-      await this.db.update(loginCodes).set({ attempts: row.attempts + 1 }).where(eq(loginCodes.id, row.id));
-      return null;
-    }
-    await this.db.update(loginCodes).set({ consumedAt: new Date() }).where(eq(loginCodes.id, row.id));
+    if (!ok) return null;
+    // Single use, even if the right code is submitted twice at the same moment.
+    const [consumed] = await this.db
+      .update(loginCodes)
+      .set({ consumedAt: new Date() })
+      .where(and(eq(loginCodes.id, row.id), isNull(loginCodes.consumedAt)))
+      .returning({ id: loginCodes.id });
+    if (!consumed) return null;
 
     const creator = await this.db.transaction(async (tx) => {
       const [existing] = await tx.select().from(creators).where(eq(creators.email, email));

@@ -35,6 +35,9 @@ export interface AppContext {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** Overlay tokens are bearer secrets (they appear in /ws?token=… and /api/overlay/…): keep them out of logs. */
+export const redactUrl = (url: string) => url.replace(/ovl_[A-Za-z0-9_-]+/g, "ovl_[redacted]");
+
 export async function buildApp(
   config: Config,
   opts: { logger?: boolean; jobs?: boolean; verifyHuman?: VerifyHuman } = {},
@@ -55,6 +58,9 @@ export async function buildApp(
                 'res.headers["set-cookie"]',
               ],
               censor: "[redacted]",
+            },
+            serializers: {
+              req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: redactUrl(req.url), remoteAddress: req.ip }),
             },
           },
     // Exactly N trusted hops (Caddy in prod, the Next.js proxy in dev). `true` would let
