@@ -2,8 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { MEDIA, formatMoney, mediaById, toMinor, type MediaKind } from "@ownstream/shared";
-import { api, ApiError } from "@/lib/api";
+import {
+  MEDIA,
+  formatMoney,
+  mediaById,
+  toMinor,
+  type MediaKind,
+} from "@ownstream/shared";
+import { api } from "@/lib/api";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { tier } from "@/lib/tiers";
 import { MediaArt } from "@/components/media";
@@ -27,6 +33,7 @@ export interface TipPageConfig {
 type Checkout =
   | { kind: "redirect"; url: string }
   | {
+      /** Razorpay Checkout on the creator's own account (their public key id). */
       kind: "razorpay";
       keyId: string;
       orderId: string;
@@ -37,12 +44,21 @@ type Checkout =
       prefill: { name?: string; email?: string };
     };
 
+/** What Razorpay Checkout hands its success handler. */
+type RazorpaySuccess = {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayInstance = {
+  open: () => void;
+  on: (event: "payment.failed", cb: (r: { error?: { description?: string; reason?: string } }) => void) => void;
+};
+
 declare global {
   interface Window {
-    Razorpay?: new (opts: Record<string, unknown>) => {
-      open: () => void;
-      on: (event: "payment.failed", cb: (res: { error?: { description?: string } }) => void) => void;
-    };
+    Razorpay?: new (opts: Record<string, unknown>) => RazorpayInstance;
     turnstile?: {
       render: (el: HTMLElement, opts: Record<string, unknown>) => string;
       reset: (id?: string) => void;
@@ -57,20 +73,31 @@ function loadScript(src: string, ready: () => boolean): Promise<void> {
     s.src = src;
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Couldn't load a required script. Check your connection."));
+    s.onerror = () =>
+      reject(
+        new Error("Couldn't load a required script. Check your connection."),
+      );
     document.head.appendChild(s);
   });
 }
 
 /** Cloudflare Turnstile (usually invisible). Calls onToken with a fresh single-use token. */
-function useTurnstile(siteKey: string | null, el: React.RefObject<HTMLDivElement | null>, onToken: (t: string) => void) {
+function useTurnstile(
+  siteKey: string | null,
+  el: React.RefObject<HTMLDivElement | null>,
+  onToken: (t: string) => void,
+) {
   const widgetId = useRef<string | null>(null);
   useEffect(() => {
     if (!siteKey || !el.current) return;
     let cancelled = false;
-    loadScript("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", () => !!window.turnstile)
+    loadScript(
+      "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+      () => !!window.turnstile,
+    )
       .then(() => {
-        if (cancelled || !el.current || !window.turnstile || widgetId.current) return;
+        if (cancelled || !el.current || !window.turnstile || widgetId.current)
+          return;
         widgetId.current = window.turnstile.render(el.current, {
           sitekey: siteKey,
           theme: "dark",
@@ -91,13 +118,54 @@ function useTurnstile(siteKey: string | null, el: React.RefObject<HTMLDivElement
 }
 
 function loadRazorpay(): Promise<void> {
-  return loadScript("https://checkout.razorpay.com/v1/checkout.js", () => !!window.Razorpay);
+  return loadScript(
+    "https://checkout.razorpay.com/v1/checkout.js",
+    () => !!window.Razorpay,
+  );
 }
 
-export function TipForm({ handle, config, source }: { handle: string; config: TipPageConfig; source?: string }) {
+/**
+ * Opens Razorpay Checkout. Resolves with the payment details on success, or null if the fan closed it.
+ * A failed attempt doesn't close the checkout (the fan can retry there), so it's only reported via onFailed.
+ */
+function payWithRazorpay(
+  c: Extract<Checkout, { kind: "razorpay" }>,
+  onFailed: (msg: string) => void,
+): Promise<RazorpaySuccess | null> {
+  return new Promise((resolve) => {
+    const rzp = new window.Razorpay!({
+      key: c.keyId,
+      order_id: c.orderId,
+      amount: c.amountMinor,
+      currency: c.currency,
+      name: c.name,
+      description: c.description,
+      prefill: c.prefill,
+      theme: { color: "#ff7a3d" },
+      handler: (res: RazorpaySuccess) => resolve(res),
+      modal: { ondismiss: () => resolve(null), confirm_close: true },
+    });
+    rzp.on("payment.failed", (r) =>
+      onFailed(r.error?.description || "Payment failed"),
+    );
+    rzp.open();
+  });
+}
+
+export function TipForm({
+  handle,
+  config,
+  source,
+}: {
+  handle: string;
+  config: TipPageConfig;
+  source?: string;
+}) {
   const router = useRouter();
   const presets = config.presetAmountsMinor;
-  const [amountMinor, setAmountMinor] = useState<number | null>(presets[1] ?? presets[0] ?? null);
+  const [amountMinor, setAmountMinor] = useState<number | null>(
+    presets[1] ?? presets[0] ?? null,
+  );
   const [custom, setCustom] = useState("");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -108,23 +176,33 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
   const [error, setError] = useState("");
   const [humanToken, setHumanToken] = useState("");
   const turnstileEl = useRef<HTMLDivElement>(null);
-  const resetTurnstile = useTurnstile(config.turnstileSiteKey, turnstileEl, setHumanToken);
+  const resetTurnstile = useTurnstile(
+    config.turnstileSiteKey,
+    turnstileEl,
+    setHumanToken,
+  );
   const needsHuman = !!config.turnstileSiteKey;
 
   const effective = custom ? toMinor(custom) : amountMinor;
   const tooLow = effective !== null && effective < config.minAmountMinor;
-  const mediaLocked = effective === null || effective < config.mediaMinAmountMinor;
+  const mediaLocked =
+    effective === null || effective < config.mediaMinAmountMinor;
   // A picked sticker only goes out if the amount still qualifies for one.
   const sendMedia = config.mediaEnabled && !mediaLocked ? media : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!effective || tooLow) return setError(`Minimum is ${formatMoney(config.minAmountMinor)}`);
-    if (!config.allowAnonymous && !name.trim()) return setError("Please enter your name");
+    if (!effective || tooLow)
+      return setError(`Minimum is ${formatMoney(config.minAmountMinor)}`);
+    if (!config.allowAnonymous && !name.trim())
+      return setError("Please enter your name");
     setBusy(true);
     try {
-      const { tipId, checkout } = await api<{ tipId: string; checkout: Checkout }>("POST", `/api/c/${handle}/tips`, {
+      const { tipId, checkout } = await api<{
+        tipId: string;
+        checkout: Checkout;
+      }>("POST", `/api/c/${handle}/tips`, {
         amountMinor: effective,
         name,
         message,
@@ -139,36 +217,29 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         return;
       }
       await loadRazorpay();
-      const rzp = new window.Razorpay!({
-        key: checkout.keyId,
-        order_id: checkout.orderId,
-        amount: checkout.amountMinor,
-        currency: checkout.currency,
-        name: checkout.name,
-        description: checkout.description,
-        prefill: checkout.prefill,
-        theme: { color: "#ff4d6d" },
-        // The server checks Razorpay's signature and confirms the capture with Razorpay itself; the
-        // webhook settles it too, so a hiccup here only means the status page waits a moment longer.
-        handler: async (res: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
-          try {
-            await api("POST", `/api/tips/${tipId}/verify`, res);
-          } catch (err) {
-            if (err instanceof ApiError && err.status === 400) {
-              setError("We couldn't verify that payment. If you were charged, contact us with your payment ID.");
-              setBusy(false);
-              return;
-            }
-          }
-          router.push(`/tip/${tipId}`);
-        },
-        modal: { ondismiss: () => setBusy(false) },
-      });
-      // Checkout lets the viewer retry inside the modal, so only explain what went wrong.
-      rzp.on("payment.failed", (res) => {
-        setError(res.error?.description ? `Payment failed: ${res.error.description}` : "Payment failed. Please try again.");
-      });
-      rzp.open();
+      const paid = await payWithRazorpay(checkout, (msg) =>
+        setError(`${msg}. You can try again in the payment window.`),
+      );
+      if (!paid) {
+        // Closed the checkout without paying.
+        setBusy(false);
+        return;
+      }
+      setError("");
+      // Checkout says it's paid, but that isn't trusted on its own: the server checks Razorpay's signature
+      // and asks the creator's Razorpay account directly, then the alert goes to the stream. A hiccup
+      // here only means the status page waits a moment (the webhook / reconcile job settle it too).
+      const res = await api<{ status: string }>(
+        "POST",
+        `/api/tips/${tipId}/verify`,
+        { paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature },
+      ).catch(() => ({ status: "pending" }));
+      if (res.status === "failed") {
+        setError("Payment failed. Please try again.");
+        setBusy(false);
+        return;
+      }
+      router.push(`/tip/${tipId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setBusy(false);
@@ -178,10 +249,15 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
     }
   }
 
-  const previewTier = tier(effective && !tooLow ? effective : config.minAmountMinor);
+  const previewTier = tier(
+    effective && !tooLow ? effective : config.minAmountMinor,
+  );
 
   return (
-    <form onSubmit={submit} className="glass grain relative space-y-6 rounded-[var(--radius-panel)] p-5 sm:p-7">
+    <form
+      onSubmit={submit}
+      className="glass grain relative space-y-6 rounded-[var(--radius-panel)] p-5 sm:p-7"
+    >
       <div>
         <p className="mb-3 text-sm text-muted">Choose an amount</p>
         <div className="grid grid-cols-3 gap-2">
@@ -206,7 +282,9 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
             );
           })}
           <div className="relative col-span-3">
-            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint">₹</span>
+            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint">
+              ₹
+            </span>
             <Input
               inputMode="decimal"
               placeholder="Custom amount"
@@ -217,12 +295,18 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
             />
           </div>
         </div>
-        {tooLow && <p className="mt-2 text-xs text-warn">Minimum is {formatMoney(config.minAmountMinor)}</p>}
+        {tooLow && (
+          <p className="mt-2 text-xs text-warn">
+            Minimum is {formatMoney(config.minAmountMinor)}
+          </p>
+        )}
       </div>
 
       <div className="space-y-3">
         <Input
-          placeholder={config.allowAnonymous ? "Your name (optional)" : "Your name"}
+          placeholder={
+            config.allowAnonymous ? "Your name (optional)" : "Your name"
+          }
           maxLength={40}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -257,7 +341,11 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         <div>
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="text-sm text-muted">Add a sticker or GIF</p>
-            <div role="tablist" aria-label="Sticker or GIF" className="flex rounded-full border border-line bg-white/[0.03] p-0.5 text-xs">
+            <div
+              role="tablist"
+              aria-label="Sticker or GIF"
+              className="flex rounded-full border border-line bg-white/[0.03] p-0.5 text-xs"
+            >
               {(["sticker", "gif"] as const).map((k) => (
                 <button
                   key={k}
@@ -274,7 +362,8 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
           </div>
           {mediaLocked && config.mediaMinAmountMinor > 0 ? (
             <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-muted">
-              Tip {formatMoney(config.mediaMinAmountMinor)} or more to add a sticker or GIF.
+              Tip {formatMoney(config.mediaMinAmountMinor)} or more to add a
+              sticker or GIF.
             </p>
           ) : (
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -291,7 +380,9 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
                   >
                     <MediaArt id={m.id} className="block h-auto w-full" />
                     {on && (
-                      <span className="absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">✓</span>
+                      <span className="absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">
+                        ✓
+                      </span>
                     )}
                   </button>
                 );
@@ -300,8 +391,13 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
           )}
           {sendMedia && (
             <p className="mt-2 flex items-center gap-2 text-xs text-muted">
-              Added: <span className="text-ink">{mediaById(sendMedia)?.label}</span>
-              <button type="button" onClick={() => setMedia(null)} className="text-brand hover:underline">
+              Added:{" "}
+              <span className="text-ink">{mediaById(sendMedia)?.label}</span>
+              <button
+                type="button"
+                onClick={() => setMedia(null)}
+                className="text-brand hover:underline"
+              >
                 Remove
               </button>
             </p>
@@ -311,17 +407,25 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
 
       {/* Live preview: rendered exactly like the on-stream alert */}
       <div>
-        <p className="mb-2 font-mono text-[11px] tracking-[0.14em] text-faint uppercase">Preview on stream</p>
+        <p className="mb-2 font-mono text-[11px] tracking-[0.14em] text-faint uppercase">
+          Preview on stream
+        </p>
         <div
           className="overflow-hidden rounded-2xl border border-white/10 transition-shadow duration-500"
           style={{ boxShadow: `0 18px 50px -18px ${previewTier.glow}` }}
         >
           <div
             className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors duration-500"
-            style={{ background: `linear-gradient(100deg, ${previewTier.from}, ${previewTier.to})` }}
+            style={{
+              background: `linear-gradient(100deg, ${previewTier.from}, ${previewTier.to})`,
+            }}
           >
-            <span className="truncate font-bold text-white drop-shadow">{name.trim() || "Anonymous"}</span>
-            <span className="text-lg font-black text-white drop-shadow">{effective && !tooLow ? formatMoney(effective) : "₹—"}</span>
+            <span className="truncate font-bold text-white drop-shadow">
+              {name.trim() || "Anonymous"}
+            </span>
+            <span className="text-lg font-black text-white drop-shadow">
+              {effective && !tooLow ? formatMoney(effective) : "₹—"}
+            </span>
           </div>
           {sendMedia && (
             <div className="flex justify-center bg-black/70 pt-3">
@@ -329,7 +433,11 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
             </div>
           )}
           <p className="bg-black/70 px-4 py-3 text-sm font-medium break-words text-white/90">
-            {message || <span className="text-white/40">Your message will appear here</span>}
+            {message || (
+              <span className="text-white/40">
+                Your message will appear here
+              </span>
+            )}
           </p>
         </div>
       </div>
@@ -342,9 +450,15 @@ export function TipForm({ handle, config, source }: { handle: string; config: Ti
         disabled={busy || !effective || tooLow || (needsHuman && !humanToken)}
         className="w-full py-4 text-base"
       >
-        {busy ? "Opening payment…" : needsHuman && !humanToken ? "Checking you're human…" : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
+        {busy
+          ? "Opening payment…"
+          : needsHuman && !humanToken
+            ? "Checking you're human…"
+            : `Pay ${effective && !tooLow ? formatMoney(effective) : ""}`}
       </Button>
-      <p className="text-center font-mono text-[11px] tracking-wide text-faint">UPI · CARDS · NETBANKING · SECURED BY CASHFREE PAYMENTS</p>
+      <p className="text-center font-mono text-[11px] tracking-wide text-faint">
+        UPI · CARDS · NETBANKING · SECURED BY RAZORPAY
+      </p>
     </form>
   );
 }

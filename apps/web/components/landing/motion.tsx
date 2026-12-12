@@ -95,7 +95,7 @@ export function ScrollFillText({ text, className = "" }: { text: string; classNa
 
 function Word({ children, progress, range }: { children: string; progress: MotionValue<number>; range: [number, number] }) {
   const opacity = useTransform(progress, range, [0.14, 1]);
-  const accent = /95%|5%|yours\.?/i.test(children);
+  const accent = /^0%|yours\.?/i.test(children);
   return (
     <motion.span style={{ opacity }} className={`inline-block ${accent ? "grad-text" : ""}`}>
       {children}

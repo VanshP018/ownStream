@@ -72,7 +72,7 @@ const POINTS = [
   ["Alerts in under a second", "Tips land on stream the moment they're paid, with stickers and sound."],
   ["Chat stays clean", "Phone numbers, links and abuse are masked before they reach your screen."],
   ["Only real payments", "Every tip is verified with the payment provider. Screenshots don't count."],
-  ["Withdraw anytime", "No payout threshold. Your balance goes straight to your bank."],
+  ["Your money, your account", "Fans pay into your own Razorpay account. Nothing to withdraw, no threshold."],
 ] as const;
 
 /** Four plain lines of copy under the studio, no cards. */

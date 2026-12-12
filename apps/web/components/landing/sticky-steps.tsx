@@ -8,7 +8,7 @@ import { LiveVisual, ObsVisual, StepFrame, TipVisual } from "./stream-visuals";
 const STEPS = [
   {
     title: "Claim your link",
-    body: "Pick a handle, connect payouts, and set your quick amounts and filters. Your tip page is live at ownstream.in/@you.",
+    body: "Pick a handle, connect your Razorpay account, and set your quick amounts and filters. Your tip page is live at ownstream.in/@you.",
   },
   {
     title: "Add it to OBS",

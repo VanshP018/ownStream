@@ -7,12 +7,12 @@ import { PlatformStrip } from "@/components/home-blocks";
 import { PayWheel } from "@/components/pay-wheel";
 import { Faq } from "@/components/landing/faq";
 import { StreamOrbit, StudioPoints } from "@/components/landing/stream-orbit";
-import { CountUp, FadeUp, GrowBar, LandingMotion, ScrollFillText, WordsIn } from "@/components/landing/motion";
+import { FadeUp, GrowBar, LandingMotion, ScrollFillText, WordsIn } from "@/components/landing/motion";
 import { ShaderBg } from "@/components/landing/shader-bg";
 import { TipBelt } from "@/components/landing/tip-belt";
 import { StickySteps } from "@/components/landing/sticky-steps";
 import { SoundToggle } from "@/components/landing/sound-toggle";
-import { DESCRIPTION, FAQ, FEE_PERCENT, jsonLd, PLATFORMS as PLATFORM_NAMES, SITE_NAME, SITE_URL, STREAMING_APPS, SUPPORT_EMAIL, TAGLINE } from "@/lib/site";
+import { DESCRIPTION, FAQ, jsonLd, PRICING_NOTE, PLATFORMS as PLATFORM_NAMES, SITE_NAME, SITE_URL, STREAMING_APPS, SUPPORT_EMAIL, TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -55,13 +55,13 @@ const STRUCTURED_DATA = {
         "Profanity and spam moderation in English, Hindi and Hinglish",
         `Works with ${STREAMING_APPS.join(", ")}`,
         `Works on ${PLATFORM_NAMES.join(", ")}`,
-        "Withdraw to your bank any time",
+        "Tips paid straight into the creator's own Razorpay account",
       ],
       offers: {
         "@type": "Offer",
         price: "0",
         priceCurrency: "INR",
-        description: `No monthly fee. ${FEE_PERCENT} per tip covers payment-gateway and platform charges.`,
+        description: `${PRICING_NOTE}. No cut of tips: fans pay into the creator's own Razorpay account.`,
       },
       publisher: { "@id": `${SITE_URL}/#organization` },
     },
@@ -155,7 +155,7 @@ export default function Home() {
               <FadeUp delay={0.7}>
                 <p className="mx-auto mt-8 max-w-xl text-lg leading-relaxed text-pretty text-muted sm:text-xl">
                   Viewers scan the QR on your stream and pay with any UPI app. A second later their name and message are live
-                  on stream, and you keep <span className="text-ink">95%</span> of it.
+                  on stream, and the money lands in <span className="text-ink">your own Razorpay account</span>. We take 0%.
                 </p>
               </FadeUp>
               <FadeUp delay={0.85} className="mt-10 flex flex-wrap items-center justify-center gap-3">
@@ -173,12 +173,9 @@ export default function Home() {
                   <path d="M12 3 5 6v5.5c0 4.2 2.9 8 7 9.5 4.1-1.5 7-5.3 7-9.5V6z" strokeLinejoin="round" />
                   <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                Payments secured by
-                {/* Cashfree's own white logo (cashfree.com), unmodified */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logos/cashfree.svg" alt="Cashfree Payments" width={1232} height={208} className="h-[15px] w-auto opacity-90" />
+                Paid into your own Razorpay account
                 <span aria-hidden className="text-white/20">·</span>
-                RBI-authorised
+                we never hold your money
               </FadeUp>
             </div>
 
@@ -198,7 +195,7 @@ export default function Home() {
           <section className="mx-auto max-w-5xl px-4 py-28 sm:px-6 sm:py-40">
             <ScrollFillText
               className="text-[2rem] leading-[1.15] font-light tracking-[-0.03em] text-ink sm:text-5xl lg:text-[3.6rem]"
-              text="Platform Super Chat takes up to 30% of every tip. ownStream takes 5%, covers the gateway, and sends the rest to your bank. The other 95% is yours."
+              text="Platform Super Chat takes up to 30% of every tip. ownStream takes 0%. Fans pay into your own Razorpay account, and every rupee after the gateway charge is yours."
             />
           </section>
 
@@ -218,12 +215,15 @@ export default function Home() {
               <FadeUp>
                 <Eyebrow>Pricing</Eyebrow>
                 <p className="mt-4 text-[7rem] leading-[0.9] font-light tracking-[-0.07em] sm:text-[11rem] lg:text-[13rem]">
-                  <CountUp to={95} suffix="%" className="title-sheen inline-block pr-[0.1em]" />
+                  <span className="title-sheen inline-block pr-[0.1em]">0%</span>
                 </p>
                 <p className="mt-6 max-w-md text-2xl font-normal tracking-tight text-ink">
-                  of every tip reaches you. One {FEE_PERCENT} charge, only when you get paid.
+                  ownStream&apos;s cut of your tips. {PRICING_NOTE}.
                 </p>
-                <p className="mt-4 text-muted">No monthly fee. No setup fee. No payout threshold.</p>
+                <p className="mt-4 text-muted">
+                  Fans pay into your own Razorpay account. The only deduction is Razorpay&apos;s standard gateway charge. No setup fee, no
+                  payout threshold.
+                </p>
                 <Link href="/login" className="btn-grad mt-10 inline-flex rounded-full px-7 py-3.5 text-[15px] font-medium">
                   Get started free
                 </Link>
@@ -231,13 +231,15 @@ export default function Home() {
 
               <div className="space-y-10">
                 {[
-                  { name: "ownStream", value: 95, bar: "bg-[linear-gradient(90deg,#feeae1,#ffb4a2,#c0cef2)] shadow-[0_0_20px_rgb(254_234_225/0.35)]", strong: true },
+                  { name: "ownStream", value: 100, bar: "bg-[linear-gradient(90deg,#feeae1,#ffb4a2,#c0cef2)] shadow-[0_0_20px_rgb(254_234_225/0.35)]", strong: true },
                   { name: "Platform Super Chat", value: 70, bar: "bg-white/20" },
                 ].map((r, i) => (
                   <FadeUp key={r.name} delay={i * 0.15}>
                     <div className="mb-3 flex items-baseline justify-between">
                       <span className={`text-lg ${r.strong ? "text-ink" : "text-muted"}`}>{r.name}</span>
-                      <span className={`text-lg tabular-nums ${r.strong ? "text-ink" : "text-muted"}`}>you keep {r.value}%</span>
+                      <span className={`text-lg tabular-nums ${r.strong ? "text-ink" : "text-muted"}`}>
+                        {r.strong ? "takes 0%" : `takes up to ${100 - r.value}%`}
+                      </span>
                     </div>
                     <GrowBar value={r.value} className={r.bar} delay={0.2 + i * 0.2} />
                   </FadeUp>
@@ -245,7 +247,7 @@ export default function Home() {
                 <FadeUp delay={0.3}>
                   <dl className="grid grid-cols-2 gap-x-8 gap-y-6 pt-4">
                     {[
-                      ["Payout", "Any time"],
+                      ["Your money", "Never held by us"],
                       ["Platforms", "All at once"],
                       ["Moderation", "Hinglish-aware"],
                       ["Supporter data", "Yours"],
@@ -307,9 +309,9 @@ export default function Home() {
             </div>
             <FadeUp>
               <h2 className="title-sheen mx-auto max-w-4xl text-[2.6rem] leading-[1.02] font-light tracking-[-0.04em] text-balance sm:text-7xl">
-                Your next stream could keep 95% of every tip
+                Your next stream could keep every tip
               </h2>
-              <p className="mx-auto mt-6 max-w-md text-lg text-muted">Set up in five minutes. No monthly fee.</p>
+              <p className="mx-auto mt-6 max-w-md text-lg text-muted">Set up in five minutes. {PRICING_NOTE}.</p>
               <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
                 <Link href="/login" className="btn-grad rounded-full px-7 py-3.5 text-[15px] font-medium">
                   Claim ownstream.in/@you
