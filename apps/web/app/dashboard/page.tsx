@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney, mediaById } from "@ownstream/shared";
 import { api } from "@/lib/api";
-import { feePercent } from "@/lib/fees";
 import { useMe } from "@/lib/me";
 import { tier } from "@/lib/tiers";
 import { bucketLabel, CollectionsChart, type Granularity, type Point } from "@/components/collections-chart";
@@ -141,22 +140,26 @@ export default function Dashboard() {
 
   if (!me || !me.urls) return <DashboardLoading />;
 
-  const payoutsActive = me.payout?.status === "active";
   const firstName = (me.creator.displayName || me.creator.handle || "").split(" ")[0];
   const totals = data?.totals;
   const prev = compare ? data?.previous : undefined;
   const avg = (t?: Totals) => (t ? (t.count ? Math.round(t.grossMinor / t.count) : 0) : undefined);
-  const fee = feePercent(me.platformFeeBps);
 
   return (
     <DashboardShell me={me}>
       <PageBody>
         <PageHeader
           title={`${greeting()}, ${firstName}`}
-          description={me.paymentProvider === "mock" ? "Test mode: payments are simulated." : undefined}
+          description={
+            me.payments?.provider === "mock"
+              ? "Test mode: payments are simulated."
+              : me.payments?.mode === "test"
+                ? "Test mode: your Razorpay test keys are connected, so no real money moves."
+                : undefined
+          }
         />
 
-        {(!payoutsActive || !me.payout?.bankLast4) && <PayoutSetup active={payoutsActive} />}
+        {!me.payments && <PaymentsSetup />}
 
         <LiveStrip status={overlay} onChange={refreshLive} />
 
@@ -185,18 +188,11 @@ export default function Dashboard() {
                 money
                 note={totals ? `From ${totals.count} tip${totals.count === 1 ? "" : "s"}` : undefined}
               />
-              <Kpi
-                label="Amount receivable"
-                value={totals?.netMinor}
-                prev={prev?.netMinor}
-                money
-                highlight
-                note={`After one flat ${fee} fee, all-inclusive`}
-              />
+              <Kpi label="Average tip" value={avg(totals)} prev={avg(prev)} money highlight />
             </div>
             <p className="mt-3 text-xs text-muted">
-              Amount receivable is what you get after one flat {fee} fee on each tip. It covers both gateway and platform charges; nothing else is deducted
-              {totals && totals.feeMinor > 0 ? ` (${formatMoney(totals.feeMinor)} in this period)` : ""}.
+              Tips are paid straight into your Razorpay account. Razorpay&apos;s own gateway charges are deducted there; ownStream takes nothing
+              from your tips.
             </p>
 
             {/* Trend */}
@@ -317,7 +313,7 @@ export default function Dashboard() {
                 </button>
               }
             >
-              <TipsTable tips={list.tips} fee={fee} onChange={() => void refreshRange(true)} />
+              <TipsTable tips={list.tips} onChange={() => void refreshRange(true)} />
               {!list.done && list.tips.length > 0 && (
                 <button
                   onClick={() => void loadMore()}
@@ -398,11 +394,11 @@ function Avatar({ name, amountMinor, size = "h-7 w-7" }: { name: string; amountM
   );
 }
 
-function TipsTable({ tips, fee, onChange }: { tips: Tip[]; fee: string; onChange: () => void }) {
+function TipsTable({ tips, onChange }: { tips: Tip[]; onChange: () => void }) {
   if (tips.length === 0) return <p className="py-8 text-center text-sm text-muted">No tips in this period.</p>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table className="w-full min-w-[780px] text-sm">
+      <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-line text-left text-xs text-muted">
             <th className="py-2.5 pl-5 font-normal sm:pl-6">Supporter</th>
@@ -410,8 +406,6 @@ function TipsTable({ tips, fee, onChange }: { tips: Tip[]; fee: string; onChange
             <th className="py-2.5 font-normal">Platform</th>
             <th className="py-2.5 font-normal">Date</th>
             <th className="py-2.5 text-right font-normal">Tip</th>
-            <th className="py-2.5 pl-4 text-right font-normal">Charges ({fee})</th>
-            <th className="py-2.5 pl-4 text-right font-normal">Receivable</th>
             <th className="py-2.5 pr-5 pl-4 font-normal sm:pr-6">Status</th>
           </tr>
         </thead>
@@ -437,8 +431,6 @@ function TipsTable({ tips, fee, onChange }: { tips: Tip[]; fee: string; onChange
                   {new Date(t.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                 </td>
                 <td className="py-3 text-right text-ink tabular-nums">{formatMoney(t.amountMinor)}</td>
-                <td className="py-3 pl-4 text-right text-muted tabular-nums">−{formatMoney(t.platformFeeMinor)}</td>
-                <td className="py-3 pl-4 text-right text-ink tabular-nums">{formatMoney(t.amountMinor - t.platformFeeMinor)}</td>
                 <td className="py-3 pr-5 pl-4 sm:pr-6">
                   <span className="flex items-center justify-between gap-2">
                     <span className={`flex items-center gap-1.5 text-xs ${st.text}`}>
@@ -538,18 +530,18 @@ function HeldForReview({ tips, onChange }: { tips: Tip[]; onChange: () => void }
   );
 }
 
-/** Nudge to add a bank account: needed before tips can be accepted, and before withdrawing. */
-function PayoutSetup({ active }: { active: boolean }) {
+/** Nudge to connect Razorpay: the tip page can't take tips until it's connected. */
+function PaymentsSetup() {
   return (
     <Link
-      href="/dashboard/payouts"
+      href="/dashboard/payments"
       className="group mb-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand/30 bg-brand/[0.05] p-5 transition hover:bg-brand/[0.08]"
     >
       <div>
-        <p className="text-sm text-ink">{active ? "Add your bank account to withdraw your tips" : "Add your bank account to start receiving tips"}</p>
-        <p className="mt-0.5 text-xs text-muted">Takes 2 minutes. Your money is held safely by Cashfree Payments until you withdraw.</p>
+        <p className="text-sm text-ink">Connect your Razorpay account to start receiving tips</p>
+        <p className="mt-0.5 text-xs text-muted">Takes 2 minutes. Fans pay you directly; Razorpay settles to your bank.</p>
       </div>
-      <span className="text-sm text-brand-2 transition group-hover:translate-x-0.5">Set up payouts →</span>
+      <span className="text-sm text-brand-2 transition group-hover:translate-x-0.5">Connect payments →</span>
     </Link>
   );
 }
@@ -572,14 +564,12 @@ async function exportCsv(range: RangeValue, handle: string) {
     // Quote every cell, and neutralise spreadsheet formulas in viewer-written text.
     return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   };
-  const header = ["Date", "Supporter", "Tip amount (INR)", "Gateway + platform charges (INR)", "Amount receivable (INR)", "Platform", "Status", "Message", "Sticker / GIF"];
+  const header = ["Date", "Supporter", "Tip amount (INR)", "Platform", "Status", "Message", "Sticker / GIF"];
   const lines = rows.map((t) =>
     [
       new Date(t.createdAt).toISOString(),
       t.name,
       (t.amountMinor / 100).toFixed(2),
-      (t.platformFeeMinor / 100).toFixed(2),
-      ((t.amountMinor - t.platformFeeMinor) / 100).toFixed(2),
       platformName(t.source),
       t.status,
       t.message,

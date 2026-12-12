@@ -11,7 +11,7 @@ import { Logo } from "./logo";
 
 const MAIN_NAV = [
   { href: "/dashboard", label: "Dashboard", icon: IconHome },
-  { href: "/dashboard/payouts", label: "Payouts", icon: IconWallet },
+  { href: "/dashboard/payments", label: "Payments", icon: IconWallet },
   { href: "/dashboard/channels", label: "Channels", icon: IconChannels },
 ];
 const BOTTOM_NAV = [{ href: "/dashboard/settings", label: "Settings", icon: IconSettings }];

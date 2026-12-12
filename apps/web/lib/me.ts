@@ -5,6 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import type { AlertSettings, ModerationSettings } from "@ownstream/shared";
 import { api, ApiError } from "./api";
 
+export interface PaymentsConnection {
+  provider: "razorpay" | "mock";
+  keyId: string;
+  mode: "test" | "live";
+  connectedAt: string;
+  /** Optional webhook on the creator's Razorpay account: alerts even if the fan closes the tab. */
+  webhook: { url: string; secret: string; lastSeenAt: string | null };
+}
+
 export interface Me {
   creator: { id: string; email: string; handle: string | null; displayName: string; bio: string };
   tipPage: {
@@ -17,15 +26,10 @@ export interface Me {
   };
   alerts: AlertSettings;
   moderation: ModerationSettings;
-  payout: {
-    provider: string;
-    status: "pending" | "active" | "suspended";
-    accountId: string | null;
-    bankLast4: string | null;
-    bankStatus: "pending" | "verified" | "failed" | null;
-  } | null;
-  paymentProvider: "mock" | "razorpay";
-  platformFeeBps: number;
+  /** The creator's own payment account. Null until connected (the tip page shows "setting up"). */
+  payments: PaymentsConnection | null;
+  /** Gateways this server lets creators connect ("mock" = simulated, dev/demo only). */
+  availableGateways: ("razorpay" | "mock")[];
   urls: { tipPage: string; alertsOverlay: string; widgetOverlay: string } | null;
 }
 
