@@ -65,27 +65,24 @@ export const verifyCodeSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/),
 });
 
-/** Settlement bank details for creator payouts (Indian bank account + PAN for KYC). */
-export const bankDetailsSchema = z.object({
-  beneficiaryName: z
-    .string()
-    .trim()
-    .min(4, "Enter the full name on your bank account")
-    .max(120)
-    .regex(/^[A-Za-z][A-Za-z .'-]+$/, "Use the name exactly as it appears on your bank account"),
-  accountNumber: z
-    .string()
-    .trim()
-    .regex(/^\d{9,18}$/, "Account number should be 9 to 18 digits"),
-  ifsc: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC looks like HDFC0001234 (11 characters)"),
-  pan: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/, "Enter your personal PAN, e.g. ABCPE1234F"),
+/** Browser → POST /api/tips/:id/verify after checkout. Optional: the server asks the gateway either way. */
+export const verifyTipSchema = z.object({
+  paymentId: z.string().trim().max(64).optional(),
+  signature: z.string().trim().max(256).optional(),
 });
-export type BankDetailsInput = z.infer<typeof bankDetailsSchema>;
+
+/** Creator connects their own Razorpay account (Dashboard → Account & Settings → API Keys). */
+export const connectRazorpaySchema = z.object({
+  provider: z.literal("razorpay"),
+  keyId: z
+    .string()
+    .trim()
+    .regex(/^rzp_(live|test)_[A-Za-z0-9]{6,32}$/, "Key ID looks like rzp_live_XXXXXXXXXXXXXX"),
+  keySecret: z.string().trim().min(8, "Paste your Key Secret").max(128),
+});
+export const connectPaymentsSchema = z.discriminatedUnion("provider", [
+  connectRazorpaySchema,
+  /** Simulated payments (dev / demo servers only). */
+  z.object({ provider: z.literal("mock") }),
+]);
+export type ConnectPaymentsInput = z.infer<typeof connectPaymentsSchema>;
