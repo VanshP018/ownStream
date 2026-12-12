@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNull } from "drizzle-orm";
-import { createTipSchema, handleSchema } from "@ownstream/shared";
+import { createTipSchema, handleSchema, verifyTipSchema } from "@ownstream/shared";
 import type { AppContext } from "../app";
-import { creators, overlayTokens, payoutAccounts, tipPages, tips } from "../db/schema";
+import { creators, overlayTokens, paymentConnections, tipPages, tips } from "../db/schema";
 
 export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db } = ctx;
@@ -12,10 +12,10 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
     const handle = handleSchema.safeParse(req.params.handle);
     if (!handle.success) return reply.code(404).send({ error: "Creator not found" });
     const [row] = await db
-      .select({ creator: creators, page: tipPages, payout: payoutAccounts })
+      .select({ creator: creators, page: tipPages, conn: { provider: paymentConnections.provider, mode: paymentConnections.mode } })
       .from(creators)
       .innerJoin(tipPages, eq(tipPages.creatorId, creators.id))
-      .leftJoin(payoutAccounts, eq(payoutAccounts.creatorId, creators.id))
+      .leftJoin(paymentConnections, eq(paymentConnections.creatorId, creators.id))
       .where(eq(creators.handle, handle.data));
     if (!row) return reply.code(404).send({ error: "Creator not found" });
     return {
@@ -29,10 +29,11 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
       allowAnonymous: row.page.allowAnonymous,
       mediaEnabled: row.page.mediaEnabled,
       mediaMinAmountMinor: row.page.mediaMinAmountMinor,
-      acceptingTips: row.payout?.status === "active" && row.payout.provider === ctx.provider.name,
+      acceptingTips: !!row.conn?.provider && !!ctx.connections.gateway(row.conn.provider),
       // Served at runtime so the web image doesn't need a per-environment build.
       turnstileSiteKey: ctx.config.turnstile?.siteKey ?? null,
-      demoMode: ctx.config.demoMode || ctx.provider.name === "mock",
+      // Simulated or test-mode payments: the page says no real money moves.
+      demoMode: ctx.config.demoMode || row.conn?.provider === "mock" || row.conn?.mode === "test",
     };
   });
 
@@ -52,40 +53,48 @@ export async function publicRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
-  // Checkout success callback. The browser hands back Razorpay's signature; we check it, then confirm the
-  // capture with Razorpay server-to-server so amount and currency come from the gateway, never the client.
-  // Marking the tip paid goes through the same idempotent path as the webhook, so whichever arrives first
-  // wins and the other is a no-op.
+  // Checkout finished in the browser. The browser's word is not trusted: we check the gateway's signature,
+  // then ask the creator's gateway account directly (server to server) whether this tip's order was paid,
+  // so amount and currency come from the gateway. Marking the tip paid goes through the same idempotent path
+  // as the webhook and the reconcile job, so whichever arrives first wins and the others are no-ops.
+  // Paid → the alert goes to the creator's OBS overlay within a second or two.
   app.post<{ Params: { id: string } }>(
     "/api/tips/:id/verify",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (req, reply) => {
       if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return reply.code(404).send({ error: "Not found" });
-      const b = (req.body ?? {}) as Record<string, unknown>;
-      const orderId = b.razorpay_order_id;
-      const paymentId = b.razorpay_payment_id;
-      const signature = b.razorpay_signature;
-      if (typeof orderId !== "string" || typeof paymentId !== "string" || typeof signature !== "string" || !orderId || !paymentId || !signature) {
-        return reply.code(400).send({ error: "Missing payment details" });
-      }
-      const [tip] = await db.select({ orderId: tips.gatewayOrderId }).from(tips).where(eq(tips.id, req.params.id));
+      const body = verifyTipSchema.safeParse(req.body ?? {});
+      if (!body.success) return reply.code(400).send({ error: "Payment could not be verified" });
+      const [tip] = await db
+        .select({ creatorId: tips.creatorId, orderId: tips.gatewayOrderId, gateway: tips.gateway, account: tips.gatewayAccount })
+        .from(tips)
+        .where(eq(tips.id, req.params.id));
       if (!tip) return reply.code(404).send({ error: "Not found" });
-      if (tip.orderId !== orderId || !ctx.provider.verifyCheckoutSignature(orderId, paymentId, signature)) {
-        return reply.code(400).send({ error: "Payment could not be verified" });
+
+      const conn = await ctx.connections.get(tip.creatorId);
+      // The creator disconnected or switched accounts since: the reconcile job will expire it.
+      if (!conn || conn.gateway.name !== tip.gateway || conn.creds.keyId !== tip.account) return reply.code(202).send({ status: "pending" });
+
+      const sig = body.data;
+      if (sig.paymentId && sig.signature) {
+        const ok = conn.gateway.verifyCheckoutSignature(conn.creds, { orderId: tip.orderId, paymentId: sig.paymentId, signature: sig.signature });
+        if (!ok) {
+          req.log.warn({ tipId: req.params.id }, "verify: bad checkout signature");
+          return reply.code(400).send({ error: "Payment could not be verified" });
+        }
       }
 
       let res;
       try {
-        res = await ctx.provider.fetchOrderPayment(orderId);
+        res = await conn.gateway.fetchOrderPayment(conn.creds, tip.orderId);
       } catch (err) {
         req.log.error({ err, tipId: req.params.id }, "verify: gateway lookup failed");
-        // Signature is good; the webhook or reconcile job will settle it. Let the status page wait.
-        return reply.code(202).send({ verified: true, status: "pending" });
+        // The webhook or the reconcile job will settle it. Let the status page wait.
+        return reply.code(202).send({ status: "pending" });
       }
-      if (res.status !== "paid") return { verified: true, status: res.status };
-      if (res.paymentId !== paymentId) return reply.code(400).send({ error: "Payment could not be verified" });
-      await ctx.tips.handlePaymentCaptured({ orderId, ...res }, "checkout");
-      return { verified: true, status: "paid" };
+      if (res.status !== "paid") return { status: res.status };
+      await ctx.tips.handlePaymentCaptured(tip.creatorId, { orderId: tip.orderId, ...res }, "checkout");
+      return { status: "paid" };
     },
   );
 

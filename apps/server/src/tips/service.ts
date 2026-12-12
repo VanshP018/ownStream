@@ -1,24 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
-import {
-  canTransition,
-  splitAmount,
-  type CreateTipInput,
-  type TipStatus,
-} from "@ownstream/shared";
+import { canTransition, type CreateTipInput, type TipStatus } from "@ownstream/shared";
 import type { Db } from "../db/client";
 import {
   alertEvents,
   alertSettings,
   creators,
   moderationSettings,
-  payoutAccounts,
   tipPages,
   tips,
   type Tip,
 } from "../db/schema";
 import { moderate, needsReview } from "../moderation/filter";
-import type { CheckoutInstruction, PaymentProvider } from "../payments";
+import type { CheckoutInstruction, PaymentConnections } from "../payments";
 import type { Bus } from "../realtime/bus";
 
 export class TipError extends Error {
@@ -37,26 +31,24 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export class TipService {
   constructor(
     private db: Db,
-    private provider: PaymentProvider,
+    private connections: PaymentConnections,
     private bus: Bus,
-    private platformFeeBps: number,
   ) {}
 
   // ───────────────────────── viewer: create tip + gateway order ─────────────────────────
 
   async createTip(handle: string, input: CreateTipInput): Promise<{ tipId: string; checkout: CheckoutInstruction }> {
     const [row] = await this.db
-      .select({ creator: creators, page: tipPages, payout: payoutAccounts })
+      .select({ creator: creators, page: tipPages })
       .from(creators)
       .innerJoin(tipPages, eq(tipPages.creatorId, creators.id))
-      .leftJoin(payoutAccounts, eq(payoutAccounts.creatorId, creators.id))
       .where(eq(creators.handle, handle));
     if (!row) throw new TipError(404, "Creator not found");
-    const { creator, page, payout } = row;
+    const { creator, page } = row;
 
-    if (!payout || payout.status !== "active" || payout.provider !== this.provider.name) {
-      throw new TipError(409, "This creator is still setting up payments");
-    }
+    // Fans pay the creator directly, on the creator's own gateway account.
+    const conn = await this.connections.get(creator.id);
+    if (!conn) throw new TipError(409, "This creator is still setting up payments");
     if (input.amountMinor < page.minAmountMinor) {
       throw new TipError(400, `Minimum tip is ${page.minAmountMinor / 100}`);
     }
@@ -72,19 +64,16 @@ export class TipService {
     }
 
     const tipId = randomUUID();
-    const { feeMinor, creatorMinor } = splitAmount(input.amountMinor, this.platformFeeBps);
     const supporterName = input.name || "Anonymous";
+    const creatorName = creator.displayName || creator.handle || "Creator";
 
-    const order = await this.provider
-      .createOrder({
+    const order = await conn.gateway
+      .createOrder(conn.creds, {
         tipId,
         amountMinor: input.amountMinor,
         currency: "INR",
-        creatorShareMinor: creatorMinor,
-        payoutAccountId: payout.providerAccountId,
-        // The creator share waits on hold at the gateway until the creator withdraws (Payouts page).
-        holdTransfer: true,
-        description: `Tip for ${creator.displayName || creator.handle}`,
+        creatorName,
+        description: `Tip for ${creatorName}`,
         supporterName,
         supporterEmail: input.email || null,
       })
@@ -98,7 +87,8 @@ export class TipService {
       creatorId: creator.id,
       amountMinor: input.amountMinor,
       currency: "INR",
-      platformFeeMinor: feeMinor,
+      // The whole tip goes to the creator's own account; OwnStream charges creators a subscription instead.
+      platformFeeMinor: 0,
       supporterName,
       rawMessage: input.message,
       message: input.message, // moderated version is written once payment is verified
@@ -106,8 +96,8 @@ export class TipService {
       supporterEmail: input.email || null,
       source: input.source ?? null,
       status: "pending_payment",
-      settlement: "held",
-      gateway: this.provider.name,
+      gateway: conn.gateway.name,
+      gatewayAccount: conn.creds.keyId,
       gatewayOrderId: order.orderId,
     });
 
@@ -119,14 +109,17 @@ export class TipService {
   /**
    * The ONLY path that marks a tip as paid. Idempotent: replays are no-ops.
    * Verifies amount + currency against what we stored, never what the client said.
+   * `creatorId` is the account the event came from: an event only ever touches that creator's tips, so one
+   * creator's (validly signed) webhook can't mark another creator's tip paid.
    */
   async handlePaymentCaptured(
+    creatorId: string,
     evt: { orderId: string; paymentId: string; amountMinor: number; currency: string },
     actor: Actor,
   ): Promise<{ outcome: "paid" | "duplicate"; status: TipStatus }> {
     const result = await this.db.transaction(async (tx) => {
       const tip = await this.lockByOrder(tx, evt.orderId);
-      if (!tip) throw new TipError(404, `No tip for order ${evt.orderId}`);
+      if (!tip || tip.creatorId !== creatorId) throw new TipError(404, `No tip for order ${evt.orderId}`);
 
       if (tip.gatewayPaymentId) {
         if (tip.gatewayPaymentId !== evt.paymentId) {
@@ -157,9 +150,7 @@ export class TipService {
     });
 
     if (result.outcome === "paid") {
-      // Remember which gateway transfer carries the creator share (needed to release it on withdrawal).
-      // Best effort: a withdrawal looks it up again if this fails.
-      void this.attachTransferId(result.tipId!, evt.paymentId).catch(() => {});
+      // → realtime gateway → the creator's OBS browser source plays the alert.
       this.bus.emit("tip.changed", { creatorId: result.creatorId, tipId: result.tipId!, status: result.status });
       if (result.status === "queued") this.bus.emit("queue.changed", { creatorId: result.creatorId });
     }
@@ -196,20 +187,20 @@ export class TipService {
     return next;
   }
 
-  async handlePaymentFailed(orderId: string, actor: Actor): Promise<void> {
-    await this.transitionWhere({ orderId }, "failed", actor, { quiet: true });
+  async handlePaymentFailed(creatorId: string, orderId: string, actor: Actor): Promise<void> {
+    await this.transitionWhere(creatorId, { orderId }, "failed", actor);
   }
 
-  async handleRefund(paymentId: string, actor: Actor): Promise<void> {
-    await this.transitionWhere({ paymentId }, "refunded", actor, { quiet: true });
+  async handleRefund(creatorId: string, paymentId: string, actor: Actor): Promise<void> {
+    await this.transitionWhere(creatorId, { paymentId }, "refunded", actor);
   }
 
-  async handleDispute(paymentId: string, actor: Actor): Promise<void> {
-    await this.transitionWhere({ paymentId }, "disputed", actor, { quiet: true });
+  async handleDispute(creatorId: string, paymentId: string, actor: Actor): Promise<void> {
+    await this.transitionWhere(creatorId, { paymentId }, "disputed", actor);
   }
 
-  async expire(tipId: string): Promise<void> {
-    await this.transitionWhere({ tipId }, "expired", "reconcile", { quiet: true });
+  async expire(creatorId: string, tipId: string): Promise<void> {
+    await this.transitionWhere(creatorId, { tipId }, "expired", "reconcile");
   }
 
   // ───────────────────────── creator moderation actions ─────────────────────────
@@ -272,12 +263,6 @@ export class TipService {
 
   // ───────────────────────── helpers ─────────────────────────
 
-  async attachTransferId(tipId: string, paymentId: string): Promise<string | null> {
-    const transferId = await this.provider.fetchPaymentTransferId(paymentId);
-    if (transferId) await this.db.update(tips).set({ gatewayTransferId: transferId }).where(eq(tips.id, tipId));
-    return transferId;
-  }
-
   private async lockByOrder(tx: Tx, orderId: string): Promise<Tip | undefined> {
     const [t] = await tx.select().from(tips).where(eq(tips.gatewayOrderId, orderId)).for("update");
     return t;
@@ -285,16 +270,19 @@ export class TipService {
 
   /** Transition if allowed; otherwise no-op (webhooks can arrive out of order or twice). */
   private async transitionWhere(
+    creatorId: string,
     where: { orderId?: string; paymentId?: string; tipId?: string },
     to: TipStatus,
     actor: Actor,
-    _opts: { quiet: true },
   ): Promise<boolean> {
-    const cond = where.orderId
-      ? eq(tips.gatewayOrderId, where.orderId)
-      : where.paymentId
-        ? eq(tips.gatewayPaymentId, where.paymentId)
-        : eq(tips.id, where.tipId!);
+    const cond = and(
+      eq(tips.creatorId, creatorId),
+      where.orderId
+        ? eq(tips.gatewayOrderId, where.orderId)
+        : where.paymentId
+          ? eq(tips.gatewayPaymentId, where.paymentId)
+          : eq(tips.id, where.tipId!),
+    );
     const res = await this.db.transaction(async (tx) => {
       const [t] = await tx.select().from(tips).where(cond).for("update");
       if (!t || !canTransition(t.status, to)) return null;

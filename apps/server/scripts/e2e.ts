@@ -22,8 +22,6 @@ const TEST_DB = (process.env.DATABASE_URL ?? "postgres://ownstream:ownstream@loc
 );
 
 process.env.DATABASE_URL = TEST_DB;
-process.env.PAYMENT_PROVIDER = "mock";
-process.env.PLATFORM_FEE_BPS = "500"; // 5% gateway + platform charges
 process.env.API_URL = API;
 process.env.PORT = String(PORT);
 
@@ -130,7 +128,10 @@ async function tipStatus(tipId: string) {
 console.log("\nOwnStream e2e\n");
 
 let overlayToken = "";
-await step("creator logs in with email OTP, picks handle, activates payouts", async () => {
+let creatorId = "";
+let webhookSecret = "";
+const webhookUrl = () => `${API}/api/webhooks/mock/${creatorId}`;
+await step("creator logs in with email OTP, picks handle, connects their payment account", async () => {
   const { devCode } = await api("POST", "/api/auth/request-code", { email: "creator@example.com" });
   assert.match(devCode, /^\d{6}$/);
   await api("POST", "/api/auth/verify", { email: "creator@example.com", code: "000000" === devCode ? "111111" : "000000" }, 401);
@@ -140,8 +141,21 @@ await step("creator logs in with email OTP, picks handle, activates payouts", as
   const page = await api("GET", "/api/c/testcreator");
   assert.equal(page.acceptingTips, false);
   await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000 }, 409);
-  await api("POST", "/api/me/payouts/onboard", {});
+  // Razorpay keys are format-checked before anything is sent to Razorpay.
+  await api("PUT", "/api/me/payments", { provider: "razorpay", keyId: "not-a-key", keySecret: "whatever123" }, 400);
+  const conn = await api("PUT", "/api/me/payments", { provider: "mock" });
+  assert.equal(conn.payments.provider, "mock");
+  assert.equal(conn.payments.mode, "test");
   const me = await api("GET", "/api/me");
+  creatorId = me.creator.id;
+  webhookSecret = me.payments.webhook.secret;
+  assert.equal(me.payments.webhook.url, webhookUrl());
+  assert.ok(!("keySecret" in me.payments), "the key secret never leaves the server");
+  // Secrets are sealed at rest.
+  const [row] = await ctx.db.execute<{ k: string; w: string }>(`select key_secret_sealed as k, webhook_secret_sealed as w from payment_connections` as any);
+  assert.ok(row!.k.startsWith("v1.") && row!.w.startsWith("v1."));
+  assert.ok(!row!.w.includes(webhookSecret));
+  assert.equal((await api("GET", "/api/c/testcreator")).acceptingTips, true);
   overlayToken = me.urls.alertsOverlay.split("/").pop();
   assert.ok(overlayToken.startsWith("ovl_"));
 });
@@ -189,15 +203,15 @@ await step("duplicate webhook is a no-op; forged signature is rejected", async (
     event: "payment.captured",
     payment: { id: "mock_pay_other", order_id: firstTip.orderId, amount: 10000, currency: "INR" },
   });
-  const sig = hmacSha256Hex(config.mockWebhookSecret, body);
-  const forged = await fetch(`${API}/api/webhooks/mock`, {
+  const sig = hmacSha256Hex(webhookSecret, body);
+  const forged = await fetch(webhookUrl(), {
     method: "POST",
     headers: { "content-type": "application/json", "x-mock-signature": "00".repeat(32) },
     body,
   });
   assert.equal(forged.status, 400);
   // Same order paid again by a different payment id → flagged, not double-shown.
-  const res = await fetch(`${API}/api/webhooks/mock`, {
+  const res = await fetch(webhookUrl(), {
     method: "POST",
     headers: { "content-type": "application/json", "x-mock-signature": sig },
     body,
@@ -216,12 +230,49 @@ await step("tampered amount in webhook does not mark the tip paid", async () => 
     event: "payment.captured",
     payment: { id: "mock_pay_tamper", order_id: orderId, amount: 100, currency: "INR" },
   });
-  await fetch(`${API}/api/webhooks/mock`, {
+  await fetch(webhookUrl(), {
     method: "POST",
-    headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(config.mockWebhookSecret, body) },
+    headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(webhookSecret, body) },
     body,
   });
   assert.equal(await tipStatus(t.tipId), "pending_payment");
+});
+
+await step("another creator's validly signed webhook can't touch this creator's tips", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, name: "Victim" });
+  const orderId = t.checkout.url.split("/").pop();
+  // A second creator connects their own account and signs a fake "captured" for the first creator's order.
+  const mine = cookie;
+  cookie = "";
+  const { devCode } = await api("POST", "/api/auth/request-code", { email: "other@example.com" });
+  await api("POST", "/api/auth/verify", { email: "other@example.com", code: devCode });
+  await api("POST", "/api/me/handle", { handle: "othercreator", displayName: "Other" });
+  await api("PUT", "/api/me/payments", { provider: "mock" });
+  const other = await api("GET", "/api/me");
+  cookie = mine;
+  const body = JSON.stringify({
+    id: "evt_cross",
+    event: "payment.captured",
+    payment: { id: "mock_pay_cross", order_id: orderId, amount: 10000, currency: "INR" },
+  });
+  const res = await fetch(other.payments.webhook.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(other.payments.webhook.secret, body) },
+    body,
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ignored, true);
+  // …and it can't be replayed at the victim's URL either: wrong secret.
+  const replay = await fetch(webhookUrl(), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(other.payments.webhook.secret, body) },
+    body,
+  });
+  assert.equal(replay.status, 400);
+  await sleep(200);
+  assert.equal(await tipStatus(t.tipId), "pending_payment");
+  assert.equal(overlay.alerts.length, 1);
+  await ctx.tips.handlePaymentFailed(creatorId, orderId, "system"); // tidy up
 });
 
 await step("abusive message is held; shows only after creator approves (with masking)", async () => {
@@ -247,17 +298,37 @@ await step("failed payment never alerts", async () => {
   assert.equal(overlay.alerts.length, 2);
 });
 
+await step("checkout callback → server asks the gateway → overlay alert (no webhook needed)", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000, name: "Direct", message: "verified on return" });
+  const orderId = t.checkout.url.split("/").pop();
+  // Before paying: nothing to confirm.
+  assert.equal((await api("POST", `/api/tips/${t.tipId}/verify`, {})).status, "pending");
+  await api("POST", `/api/dev/orders/${orderId}/pay`, { outcome: "success", deliverWebhook: false });
+  // A forged checkout signature is refused outright.
+  await api("POST", `/api/tips/${t.tipId}/verify`, { paymentId: "mock_pay_x", signature: "00".repeat(32) }, 400);
+  assert.equal(await tipStatus(t.tipId), "pending_payment");
+  const paidAt = Date.now();
+  assert.equal((await api("POST", `/api/tips/${t.tipId}/verify`, {})).status, "paid");
+  await overlay.waitForAlert(3);
+  assert.equal(overlay.alerts[2]!.message, "verified on return");
+  console.log(`     checkout → overlay latency: ${overlay.alerts[2]!.at - paidAt}ms`);
+  // A second verify (double click, webhook arriving later) is a no-op.
+  assert.equal((await api("POST", `/api/tips/${t.tipId}/verify`, {})).status, "paid");
+  await sleep(200);
+  assert.equal(overlay.alerts.length, 3);
+});
+
 await step("lost webhook is recovered by the reconciliation job", async () => {
   const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 20000, name: "Ghost", message: "webhook got lost" });
   await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success", deliverWebhook: false });
   await sleep(300);
   assert.equal(await tipStatus(t.tipId), "pending_payment");
   const r = await reconcileOnce({
-    db: ctx.db, provider: ctx.provider, tips: ctx.tips, reconcileAfterMs: 0, expireAfterMs: 60_000, log: { info() {}, error() {} },
+    db: ctx.db, connections: ctx.connections, tips: ctx.tips, reconcileAfterMs: 0, expireAfterMs: 60_000, log: { info() {}, error() {} },
   });
   assert.equal(r.paid, 1);
-  await overlay.waitForAlert(3);
-  assert.equal(overlay.alerts[2]!.message, "webhook got lost");
+  await overlay.waitForAlert(4);
+  assert.equal(overlay.alerts[3]!.message, "webhook got lost");
 });
 
 await step("tips paid while OBS is closed play in order when the overlay reconnects", async () => {
@@ -361,12 +432,12 @@ await step("production hardening: CSRF origin check, bot check, per-email code l
   assert.equal((await page.json()).turnstileSiteKey, null);
 });
 
-await step("dashboard stats add up (gross & 5% charges)", async () => {
+await step("dashboard stats add up (the whole tip is the creator's: no per-tip fee)", async () => {
   const s = await api("GET", "/api/me/stats");
-  // shown: 100 + 100(approved) + 200(reconciled) + 100 + 100 + 100 + 100 + 100(crash) = ₹900
-  assert.equal(s.allTime.count, 8);
-  assert.equal(s.allTime.grossMinor, 90000);
-  assert.equal(s.allTime.feeMinor, 4500);
+  // shown: 100 + 100(approved) + 100(verified) + 200(reconciled) + 100 + 100 + 100 + 100 + 100(crash) = ₹1000
+  assert.equal(s.allTime.count, 9);
+  assert.equal(s.allTime.grossMinor, 100000);
+  assert.equal(s.allTime.feeMinor, 0);
 });
 
 await step("analytics: range totals match stats; every hour bucketed; previous period compared", async () => {
@@ -375,92 +446,23 @@ await step("analytics: range totals match stats; every hour bucketed; previous p
   const q = (tz: string) => `/api/me/analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&tz=${encodeURIComponent(tz)}`;
   const a = await api("GET", q("Asia/Kolkata"));
   assert.equal(a.granularity, "hour");
-  assert.deepEqual(a.totals, { count: 8, grossMinor: 90000, feeMinor: 4500, netMinor: 85500 });
+  assert.deepEqual(a.totals, { count: 9, grossMinor: 100000, feeMinor: 0, netMinor: 100000 });
   assert.equal(a.previous.count, 0);
   assert.ok(a.series.length >= 25 && a.series.length <= 27, `buckets ${a.series.length}`);
-  assert.equal(a.series.reduce((n: number, s: any) => n + s.grossMinor, 0), 90000);
+  assert.equal(a.series.reduce((n: number, s: any) => n + s.grossMinor, 0), 100000);
   assert.ok(a.bySource.length >= 1);
   // Unknown time zone falls back to the server's; bad ranges are refused.
-  assert.equal((await api("GET", q("Mars/Phobos"))).totals.count, 8);
+  assert.equal((await api("GET", q("Mars/Phobos"))).totals.count, 9);
   await api("GET", `/api/me/analytics?from=${to}&to=${from}`, undefined, 400);
 });
 
-await step("payouts: withdrawing needs a verified bank account; bank details are validated", async () => {
-  const w = await api("POST", "/api/me/payouts/withdraw", undefined, 409);
-  assert.match(w.error, /bank account/);
-  const good = { beneficiaryName: "Test Creator", accountNumber: "50100123454821", ifsc: "HDFC0001234", pan: "ABCPE1234F" };
-  await api("PUT", "/api/me/payouts/bank", { ...good, ifsc: "HDFC1234" }, 400);
-  await api("PUT", "/api/me/payouts/bank", { ...good, pan: "ABCDE1234F" }, 400); // company PAN, not personal
-  await api("PUT", "/api/me/payouts/bank", { ...good, accountNumber: "12ab" }, 400);
-  const s = await api("PUT", "/api/me/payouts/bank", good);
-  assert.equal(s.bank.last4, "4821");
-  assert.equal(s.bank.ifsc, "HDFC0001234");
-  // Only the last 4 digits are stored on our side; the full number went to the gateway.
-  const [row] = await ctx.db.execute<Record<string, unknown>>(`select * from payout_accounts` as any);
-  assert.ok(!JSON.stringify(row).includes("50100123454821"));
-});
-
-await step("payouts: available balance = creator share of every paid tip (held at the gateway)", async () => {
-  const s = await api("GET", "/api/me/payouts");
-  // 8 paid tips, ₹900 gross, 5% charges (₹45) → ₹855 to the creator
-  assert.equal(s.availableTips, 8);
-  assert.equal(s.availableMinor, 85500);
-  // gross − fee = what the creator gets
-  assert.equal(s.availableGrossMinor, 90000);
-  assert.equal(s.availableFeeMinor, 4500);
-  assert.equal(s.availableGrossMinor - s.availableFeeMinor, s.availableMinor);
-  assert.equal(s.paidOutMinor, 0);
-});
-
-await step("payouts: two withdraw clicks at once → exactly one withdrawal, nothing paid twice", async () => {
-  const hit = () => fetch(`${API}/api/me/payouts/withdraw`, { method: "POST", headers: { cookie } });
-  const [a, b] = await Promise.all([hit(), hit()]);
-  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
-  const ok = (await (a.status === 200 ? a : b).json()) as any;
-  assert.equal(ok.withdrawal.amountMinor, 85500);
-  assert.equal(ok.withdrawal.tipCount, 8);
-  assert.equal(ok.withdrawal.status, "paid"); // mock gateway settles on release
-  assert.equal(ok.summary.availableMinor, 0);
-  assert.equal(ok.summary.paidOutMinor, 85500);
-  const [wc] = await ctx.db.execute<{ n: number }>(`select count(*)::int as n from withdrawals` as any);
-  assert.equal(wc?.n, 1);
-  const [hc] = await ctx.db.execute<{ held: number }>(
-    `select count(*)::int as held from tips where settlement = 'held' and status in ('paid','held','queued','shown','skipped','rejected')` as any,
-  );
-  assert.equal(hc?.held, 0);
-});
-
-await step("payouts: nothing left → withdraw refused; a new tip becomes available", async () => {
-  const none = await api("POST", "/api/me/payouts/withdraw", undefined, 409);
-  assert.match(none.error, /Nothing to withdraw/);
-  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 50000, name: "Aman" });
-  await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
-  await sleep(300);
-  const s = await api("GET", "/api/me/payouts");
-  assert.equal(s.availableMinor, 47500); // ₹500 − 5%
-  assert.equal(s.availableTips, 1);
-});
-
-await step("payouts: refunded tips are never withdrawable", async () => {
+await step("refunds reported by the creator's gateway are recorded", async () => {
   const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 20000, name: "Refundme" });
   await api("POST", `/api/dev/orders/${t.checkout.url.split("/").pop()}/pay`, { outcome: "success" });
   await sleep(300);
-  assert.equal((await api("GET", "/api/me/payouts")).availableMinor, 47500 + 19000);
   const [row] = await ctx.db.execute<{ pid: string }>(`select gateway_payment_id as pid from tips where id = '${t.tipId}'` as any);
-  await ctx.tips.handleRefund(row!.pid, "webhook");
-  assert.equal((await api("GET", "/api/me/payouts")).availableMinor, 47500);
-});
-
-await step("payouts: changing the bank keeps the same linked account", async () => {
-  const before = (await api("GET", "/api/me")).payout.accountId;
-  const s = await api("PUT", "/api/me/payouts/bank", {
-    beneficiaryName: "Test Creator",
-    accountNumber: "000111222333",
-    ifsc: "ICIC0004321",
-    pan: "ABCPE1234F",
-  });
-  assert.equal(s.bank.last4, "2333");
-  assert.equal((await api("GET", "/api/me")).payout.accountId, before);
+  await ctx.tips.handleRefund(creatorId, row!.pid, "webhook");
+  assert.equal(await tipStatus(t.tipId), "refunded");
 });
 
 await step("stickers & GIFs: validated, stored, and sent to the overlay", async () => {
@@ -501,6 +503,20 @@ await step("stickers & GIFs: validated, stored, and sent to the overlay", async 
   await tip({ amountMinor: 50000, media: "kiss" }, 400);
   await tip({ amountMinor: 10000 }); // tips without one still work
   await api("PUT", "/api/me/tip-page", { ...base, mediaEnabled: true, mediaMinAmountMinor: 0 });
+});
+
+await step("disconnecting stops new tips; pending ones can no longer be confirmed and expire", async () => {
+  const t = await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000 }, 200, { "x-forwarded-for": "10.0.9.8" });
+  await api("DELETE", "/api/me/payments");
+  assert.equal((await api("GET", "/api/me")).payments, null);
+  assert.equal((await api("GET", "/api/c/testcreator")).acceptingTips, false);
+  await api("POST", "/api/c/testcreator/tips", { amountMinor: 10000 }, 409, { "x-forwarded-for": "10.0.9.8" });
+  assert.equal((await api("POST", `/api/tips/${t.tipId}/verify`, {}, 202)).status, "pending");
+  const r = await reconcileOnce({
+    db: ctx.db, connections: ctx.connections, tips: ctx.tips, reconcileAfterMs: 0, expireAfterMs: 0, log: { info() {}, error() {} },
+  });
+  assert.ok(r.expired >= 1);
+  assert.equal(await tipStatus(t.tipId), "expired");
 });
 
 await app.close();

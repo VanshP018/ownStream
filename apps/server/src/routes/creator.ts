@@ -3,7 +3,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   alertSettingsSchema,
-  bankDetailsSchema,
+  connectPaymentsSchema,
   handleSchema,
   moderationSettingsSchema,
   requestCodeSchema,
@@ -19,7 +19,6 @@ import {
   creators,
   moderationSettings,
   overlayTokens,
-  payoutAccounts,
   tipPages,
   tips,
 } from "../db/schema";
@@ -73,11 +72,11 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
   // Everything the dashboard needs in one call.
   app.get("/api/me", async (req) => {
     const c = req.creator;
-    const [[page], [alerts], [mod], [payout], token] = await Promise.all([
+    const [[page], [alerts], [mod], payments, token] = await Promise.all([
       db.select().from(tipPages).where(eq(tipPages.creatorId, c.id)),
       db.select().from(alertSettings).where(eq(alertSettings.creatorId, c.id)),
       db.select().from(moderationSettings).where(eq(moderationSettings.creatorId, c.id)),
-      db.select().from(payoutAccounts).where(eq(payoutAccounts.creatorId, c.id)),
+      ctx.connections.summary(c.id),
       activeToken(c.id),
     ]);
     const web = ctx.config.webUrl;
@@ -86,17 +85,9 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
       tipPage: page,
       alerts,
       moderation: mod,
-      payout: payout
-        ? {
-            provider: payout.provider,
-            status: payout.status,
-            accountId: payout.providerAccountId,
-            bankLast4: payout.bankLast4,
-            bankStatus: payout.bankStatus,
-          }
-        : null,
-      paymentProvider: ctx.provider.name,
-      platformFeeBps: ctx.config.platformFeeBps,
+      // The creator's own gateway account (null = not connected yet, tip page shows "setting up").
+      payments,
+      availableGateways: ctx.connections.available(),
       urls: c.handle
         ? {
             tipPage: `${web}/@${c.handle}`,
@@ -298,39 +289,22 @@ export async function creatorRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true };
   });
 
-  // ── payouts ──
-  // ── Payouts: settlement bank + withdrawals (Razorpay Route; funds are held by the gateway) ──
-  app.get("/api/me/payouts", async (req) => ctx.payouts.summary(req.creator.id));
+  // ── payments: the creator's own Razorpay account. Fans pay the creator directly; OwnStream never holds funds ──
+  app.get("/api/me/payments", async (req) => ({
+    payments: await ctx.connections.summary(req.creator.id),
+    availableGateways: ctx.connections.available(),
+  }));
 
-  app.put("/api/me/payouts/bank", { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } }, async (req, reply) => {
-    const body = bankDetailsSchema.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Check your bank details" });
-    await ctx.payouts.setBank(req.creator.id, body.data);
-    return ctx.payouts.summary(req.creator.id);
-  });
-
-  app.post("/api/me/payouts/withdraw", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req) => {
-    const withdrawal = await ctx.payouts.withdraw(req.creator.id);
-    return { withdrawal, summary: await ctx.payouts.summary(req.creator.id) };
-  });
-
-  app.post("/api/me/payouts/onboard", async (req, reply) => {
+  app.put("/api/me/payments", { config: { rateLimit: { max: 10, timeWindow: "10 minutes" } } }, async (req, reply) => {
     if (!req.creator.handle) return reply.code(400).send({ error: "Pick a handle first" });
-    let accountId: string | null = null;
-    if (ctx.provider.name === "razorpay") {
-      // MVP: the Razorpay Route linked account is created in the Razorpay dashboard (KYC happens
-      // there) and its id is pasted here. Phase 2: create it via the Route API + hosted onboarding.
-      const body = z.object({ linkedAccountId: z.string().regex(/^acc_[A-Za-z0-9]{8,}$/) }).safeParse(req.body);
-      if (!body.success) return reply.code(400).send({ error: "Enter your Razorpay linked account id (acc_…)" });
-      accountId = body.data.linkedAccountId;
-    }
-    await db
-      .insert(payoutAccounts)
-      .values({ creatorId: req.creator.id, provider: ctx.provider.name, providerAccountId: accountId, status: "active" })
-      .onConflictDoUpdate({
-        target: payoutAccounts.creatorId,
-        set: { provider: ctx.provider.name, providerAccountId: accountId, status: "active" },
-      });
-    return { ok: true };
+    const body = connectPaymentsSchema.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Check your keys" });
+    await ctx.connections.connect(req.creator.id, body.data);
+    return { payments: await ctx.connections.summary(req.creator.id) };
+  });
+
+  app.delete("/api/me/payments", async (req) => {
+    await ctx.connections.disconnect(req.creator.id);
+    return { payments: null };
   });
 }
