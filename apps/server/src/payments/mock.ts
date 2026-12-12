@@ -2,14 +2,11 @@ import { nanoid } from "nanoid";
 import { header, hmacSha256Hex, verifyHmacSha256 } from "./signature";
 import {
   WebhookSignatureError,
-  type BankDetails,
   type CreateOrderInput,
-  type LinkedAccount,
-  type LinkedAccountInput,
-  type TransferSettlement,
   type CreatedOrder,
+  type GatewayCredentials,
   type OrderPaymentStatus,
-  type PaymentProvider,
+  type PaymentGateway,
   type WebhookEvent,
 } from "./provider";
 
@@ -20,29 +17,26 @@ interface MockOrder {
   state: OrderPaymentStatus;
 }
 
+export const MOCK_KEY_ID = "mock_key";
+
 /**
- * Dev-only provider that behaves like a real gateway: a hosted checkout page, then a
- * signed webhook sent over HTTP to our own webhook endpoint. This exercises exactly the
- * same verification + state machine path that Razorpay will use.
+ * Dev / demo gateway that behaves like a real one: a hosted checkout page, then a webhook signed with the
+ * creator's webhook secret, sent over HTTP to their webhook URL. That exercises exactly the same
+ * verification + state machine path the real gateway uses. Never available in production (except DEMO_MODE).
  */
-export class MockProvider implements PaymentProvider {
-  readonly name = "mock";
+export class MockGateway implements PaymentGateway {
+  readonly name = "mock" as const;
   private orders = new Map<string, MockOrder>();
-  /** Released transfer ids. Mock transfers settle the moment they're released. */
-  private released = new Set<string>();
 
-  constructor(
-    private opts: { webhookSecret: string; apiUrl: string; webUrl: string },
-  ) {}
+  constructor(private opts: { apiUrl: string; webUrl: string }) {}
 
-  async createOrder(input: CreateOrderInput): Promise<CreatedOrder> {
+  async checkCredentials() {
+    return { mode: "test" as const };
+  }
+
+  async createOrder(_creds: GatewayCredentials, input: CreateOrderInput): Promise<CreatedOrder> {
     const orderId = `mock_order_${nanoid(16)}`;
-    this.orders.set(orderId, {
-      orderId,
-      amountMinor: input.amountMinor,
-      currency: input.currency,
-      state: { status: "pending" },
-    });
+    this.orders.set(orderId, { orderId, amountMinor: input.amountMinor, currency: input.currency, state: { status: "pending" } });
     return { orderId, checkout: { kind: "redirect", url: `${this.opts.webUrl}/dev/checkout/${orderId}` } };
   }
 
@@ -50,8 +44,16 @@ export class MockProvider implements PaymentProvider {
     return this.orders.get(orderId);
   }
 
-  verifyWebhook(rawBody: string, headers: Record<string, string | string[] | undefined>): WebhookEvent {
-    if (!verifyHmacSha256(this.opts.webhookSecret, rawBody, header(headers, "x-mock-signature"))) {
+  async fetchOrderPayment(_creds: GatewayCredentials, orderId: string): Promise<OrderPaymentStatus> {
+    return this.orders.get(orderId)?.state ?? { status: "pending" };
+  }
+
+  verifyCheckoutSignature(creds: GatewayCredentials, p: { orderId: string; paymentId: string; signature: string }): boolean {
+    return verifyHmacSha256(creds.keySecret, `${p.orderId}|${p.paymentId}`, p.signature);
+  }
+
+  verifyWebhook(creds: GatewayCredentials, rawBody: string, headers: Record<string, string | string[] | undefined>): WebhookEvent {
+    if (!verifyHmacSha256(creds.webhookSecret, rawBody, header(headers, "x-mock-signature"))) {
       throw new WebhookSignatureError();
     }
     const body = JSON.parse(rawBody) as {
@@ -76,20 +78,15 @@ export class MockProvider implements PaymentProvider {
     }
   }
 
-  /** The mock gateway pays through its own simulated webhook, never through a checkout modal. */
-  verifyCheckoutSignature(): boolean {
-    return false;
-  }
-
-  async fetchOrderPayment(orderId: string): Promise<OrderPaymentStatus> {
-    return this.orders.get(orderId)?.state ?? { status: "pending" };
-  }
-
   /**
    * Simulates the viewer completing (or failing) payment in their UPI app.
    * `deliverWebhook: false` simulates a lost webhook so reconciliation can be tested.
    */
-  async simulatePayment(orderId: string, outcome: "success" | "fail", deliverWebhook = true): Promise<void> {
+  async simulatePayment(
+    orderId: string,
+    outcome: "success" | "fail",
+    webhook: { creatorId: string; webhookSecret: string } | null,
+  ): Promise<void> {
     const order = this.orders.get(orderId);
     if (!order) throw new Error("Unknown mock order");
     if (order.state.status !== "pending") return;
@@ -99,40 +96,18 @@ export class MockProvider implements PaymentProvider {
       outcome === "success"
         ? { status: "paid", paymentId, amountMinor: order.amountMinor, currency: order.currency }
         : { status: "failed" };
-    if (!deliverWebhook) return;
+    if (!webhook) return;
 
     const body = JSON.stringify({
       id: `mock_evt_${nanoid(16)}`,
       event: outcome === "success" ? "payment.captured" : "payment.failed",
       payment: { id: paymentId, order_id: orderId, amount: order.amountMinor, currency: order.currency },
     });
-    const res = await fetch(`${this.opts.apiUrl}/api/webhooks/mock`, {
+    const res = await fetch(`${this.opts.apiUrl}/api/webhooks/mock/${webhook.creatorId}`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(this.opts.webhookSecret, body) },
+      headers: { "content-type": "application/json", "x-mock-signature": hmacSha256Hex(webhook.webhookSecret, body) },
       body,
     });
     if (!res.ok) throw new Error(`Mock webhook delivery failed: ${res.status}`);
-  }
-
-  // ── payouts: in-memory stand-ins for Razorpay Route ──
-
-  async createLinkedAccount(input: LinkedAccountInput): Promise<LinkedAccount> {
-    return { accountId: `acc_mock_${input.referenceId.replace(/-/g, "").slice(0, 14)}`, productConfigId: "acc_prd_mock", bankStatus: "verified" };
-  }
-
-  async updateSettlementBank(_accountId: string, _productConfigId: string | null, _bank: BankDetails) {
-    return "verified" as const;
-  }
-
-  async fetchPaymentTransferId(paymentId: string): Promise<string | null> {
-    return `mock_trf_${paymentId}`;
-  }
-
-  async releaseTransfer(transferId: string): Promise<void> {
-    this.released.add(transferId);
-  }
-
-  async fetchTransferSettlement(transferId: string): Promise<TransferSettlement> {
-    return this.released.has(transferId) ? "settled" : "on_hold";
   }
 }
