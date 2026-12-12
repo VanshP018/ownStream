@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
@@ -48,7 +49,7 @@ export default async function TipPage({ params, searchParams }: Props) {
         </div>
         {page.demoMode && (
           <p className="mb-6 rounded-full border border-warn/30 bg-warn/10 px-4 py-2 text-center text-xs text-warn">
-            <b>Demo</b> · payments are simulated, no real money is charged
+            <b>Test mode</b> · no real money is charged
           </p>
         )}
         <header className="mb-7 text-center">
@@ -75,9 +76,28 @@ export default async function TipPage({ params, searchParams }: Props) {
             {page.displayName} is still setting up payments. Check back soon!
           </p>
         )}
+        {/* Who the payment goes to, and the policies: what Razorpay reviewers check on a merchant's page. */}
         <p className="mt-6 text-center text-xs leading-relaxed text-faint">
-          Payments are processed securely by a licensed payment gateway. Tips are non-refundable. Messages may be
-          moderated by the creator; your tip still reaches them even if a message isn&apos;t shown.
+          Your tip is paid directly to <span className="text-muted">{page.displayName}</span> through Razorpay, a secure payment
+          gateway. ownStream never holds the money. Tips are voluntary and generally non-refundable. Messages may be moderated by the
+          creator; your tip still reaches them even if a message isn&apos;t shown.
+        </p>
+        <p className="mt-2 text-center text-xs text-faint">
+          <Link href="/terms" className="hover:text-muted">
+            Terms
+          </Link>
+          {" · "}
+          <Link href="/refunds" className="hover:text-muted">
+            Refunds
+          </Link>
+          {" · "}
+          <Link href="/privacy" className="hover:text-muted">
+            Privacy
+          </Link>
+          {" · "}
+          <Link href="/contact" className="hover:text-muted">
+            Contact
+          </Link>
         </p>
         <Footer compact />
       </main>

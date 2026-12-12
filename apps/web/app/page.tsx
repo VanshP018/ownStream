@@ -7,7 +7,7 @@ import { PlatformStrip } from "@/components/home-blocks";
 import { PayWheel } from "@/components/pay-wheel";
 import { Faq } from "@/components/landing/faq";
 import { StreamOrbit, StudioPoints } from "@/components/landing/stream-orbit";
-import { FadeUp, GrowBar, LandingMotion, ScrollFillText, WordsIn } from "@/components/landing/motion";
+import { CountUp, FadeUp, GrowBar, LandingMotion, ScrollFillText, WordsIn } from "@/components/landing/motion";
 import { ShaderBg } from "@/components/landing/shader-bg";
 import { TipBelt } from "@/components/landing/tip-belt";
 import { StickySteps } from "@/components/landing/sticky-steps";
@@ -155,7 +155,7 @@ export default function Home() {
               <FadeUp delay={0.7}>
                 <p className="mx-auto mt-8 max-w-xl text-lg leading-relaxed text-pretty text-muted sm:text-xl">
                   Viewers scan the QR on your stream and pay with any UPI app. A second later their name and message are live
-                  on stream, and the money lands in <span className="text-ink">your own Razorpay account</span>. We take 0%.
+                  on stream, and <span className="text-ink">100% of it is yours</span>, paid straight into your own Razorpay account.
                 </p>
               </FadeUp>
               <FadeUp delay={0.85} className="mt-10 flex flex-wrap items-center justify-center gap-3">
@@ -195,7 +195,7 @@ export default function Home() {
           <section className="mx-auto max-w-5xl px-4 py-28 sm:px-6 sm:py-40">
             <ScrollFillText
               className="text-[2rem] leading-[1.15] font-light tracking-[-0.03em] text-ink sm:text-5xl lg:text-[3.6rem]"
-              text="Platform Super Chat takes up to 30% of every tip. ownStream takes 0%. Fans pay into your own Razorpay account, and every rupee after the gateway charge is yours."
+              text="Platform Super Chat takes up to 30% of every tip. With ownStream you get 100%. Fans pay into your own Razorpay account, and the money is yours."
             />
           </section>
 
@@ -215,10 +215,10 @@ export default function Home() {
               <FadeUp>
                 <Eyebrow>Pricing</Eyebrow>
                 <p className="mt-4 text-[7rem] leading-[0.9] font-light tracking-[-0.07em] sm:text-[11rem] lg:text-[13rem]">
-                  <span className="title-sheen inline-block pr-[0.1em]">0%</span>
+                  <CountUp to={100} suffix="%" className="title-sheen inline-block pr-[0.1em]" />
                 </p>
                 <p className="mt-6 max-w-md text-2xl font-normal tracking-tight text-ink">
-                  ownStream&apos;s cut of your tips. {PRICING_NOTE}.
+                  of every tip is yours. {PRICING_NOTE}.
                 </p>
                 <p className="mt-4 text-muted">
                   Fans pay into your own Razorpay account. The only deduction is Razorpay&apos;s standard gateway charge. No setup fee, no
@@ -238,7 +238,7 @@ export default function Home() {
                     <div className="mb-3 flex items-baseline justify-between">
                       <span className={`text-lg ${r.strong ? "text-ink" : "text-muted"}`}>{r.name}</span>
                       <span className={`text-lg tabular-nums ${r.strong ? "text-ink" : "text-muted"}`}>
-                        {r.strong ? "takes 0%" : `takes up to ${100 - r.value}%`}
+                        you keep {r.value}%
                       </span>
                     </div>
                     <GrowBar value={r.value} className={r.bar} delay={0.2 + i * 0.2} />
