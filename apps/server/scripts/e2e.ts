@@ -432,6 +432,30 @@ await step("production hardening: CSRF origin check, bot check, per-email code l
   assert.equal((await page.json()).turnstileSiteKey, null);
 });
 
+await step("login code: 20 parallel guesses still get only 5 tries, then even the right code is refused", async () => {
+  const email = "bruteforce@example.com";
+  const { devCode } = await api("POST", "/api/auth/request-code", { email }, 200, { "x-forwarded-for": "10.1.0.1" });
+  const wrong = devCode === "000000" ? "111111" : "000000";
+  const res = await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      fetch(`${API}/api/auth/verify`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": `10.1.1.${i}` },
+        body: JSON.stringify({ email, code: wrong }),
+      }).then((r) => r.status),
+    ),
+  );
+  assert.ok(res.every((st) => st === 401));
+  const [row] = await ctx.db.execute<{ attempts: number }>(`select attempts from login_codes where email = '${email}'` as any);
+  assert.equal(row!.attempts, 5, "attempts are capped atomically");
+  const right = await fetch(`${API}/api/auth/verify`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": "10.1.2.1" },
+    body: JSON.stringify({ email, code: devCode }),
+  });
+  assert.equal(right.status, 401);
+});
+
 await step("dashboard stats add up (the whole tip is the creator's: no per-tip fee)", async () => {
   const s = await api("GET", "/api/me/stats");
   // shown: 100 + 100(approved) + 100(verified) + 200(reconciled) + 100 + 100 + 100 + 100 + 100(crash) = ₹1000

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { canTransition, type CreateTipInput, type TipStatus } from "@ownstream/shared";
 import type { Db } from "../db/client";
 import {
@@ -25,6 +25,9 @@ export class TipError extends Error {
   }
 }
 
+/** Unpaid tips one creator can have open in a 10-minute window (a big stream gets nowhere near this). */
+const MAX_PENDING_PER_CREATOR = 150;
+
 type Actor = "webhook" | "checkout" | "reconcile" | "overlay" | "creator" | "system";
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -49,6 +52,18 @@ export class TipService {
     // Fans pay the creator directly, on the creator's own gateway account.
     const conn = await this.connections.get(creator.id);
     if (!conn) throw new TipError(409, "This creator is still setting up payments");
+
+    // Every tip creates a real order on the creator's gateway account. Cap unpaid ones per creator so a
+    // bot spread across many IPs (each under the per-IP limit) can't flood their account with junk orders.
+    const [{ pending }] = (await this.db
+      .select({ pending: sql<number>`count(*)::int` })
+      .from(tips)
+      .where(
+        and(eq(tips.creatorId, creator.id), eq(tips.status, "pending_payment"), gt(tips.createdAt, new Date(Date.now() - 10 * 60_000))),
+      )) as [{ pending: number }];
+    if (pending >= MAX_PENDING_PER_CREATOR) {
+      throw new TipError(429, "This creator is getting a lot of tips right now. Please try again in a few minutes.");
+    }
     if (input.amountMinor < page.minAmountMinor) {
       throw new TipError(400, `Minimum tip is ${page.minAmountMinor / 100}`);
     }
